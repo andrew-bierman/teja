@@ -19,7 +19,7 @@ local trees, rendered = {}, {}
 local appOverrides = hs.settings.get("tiles.appOverrides") or {}
 local titleOverrides = hs.settings.get("tiles.titleOverrides") or {}
 local popupSizes = hs.settings.get("tiles.popupSizes") or {}
-local firstSeen, openingSizes, snappedSides = {}, {}, {}
+local firstSeen, openingSizes, snappedSides, minimumSizes = {}, {}, {}, {}
 local admissionTimer
 
 local function titleRules(bundle)
@@ -36,7 +36,7 @@ local function desktopKey(screen)
     if space then return screen:id() .. ":" .. space end
 end
 local preferences = {gap = 8, padding = 0, stacked = false, color = "#59b8ff", opacity = 20, preview = true, titleDelay = 650, retileNativeSnap = true, autoFloatManual = false, resizeNeighbors = true,
-    floatOversize = true, restoreLayouts = true, retileOnDisplayChange = true, diagnostics = false}
+    fitOversize = true, floatOversize = true, restoreLayouts = true, retileOnDisplayChange = true, diagnostics = false}
 for key, value in pairs(hs.settings.get("tiles.preferences") or {}) do preferences[key] = value end
 local paused, pending, stacked = false, nil, preferences.stacked
 local heldWindow, queuedReflow, settlingSnap
@@ -49,7 +49,8 @@ if restored then
     trees, nextOrder, paused = restored.trees, restored.nextOrder, restored.paused
     for _, saved in ipairs(restored.windows) do
         local id = saved.id
-        placed[id], order[id], floated[id], snappedSides[id] = saved, saved.order, saved.floating, saved.snap
+        placed[id], order[id], snappedSides[id] = saved, saved.order, saved.snap
+        if saved.floating ~= "minimum" then floated[id] = saved.floating end
     end
 end
 local displayWatcher
@@ -165,6 +166,19 @@ local function remember(window, screen)
     local app = window:application()
     placed[window:id()] = {screen = screen:id(), area = screen:frame(), frame = window:frame(),
         owner = app and app:pid()}
+end
+
+local function swapOrder(first, second, screen)
+    order[first], order[second] = order[second], order[first]
+    local key = desktopKey(screen)
+    if trees[key] then
+        trees[key] = Layout.mapTiles(trees[key], function(id)
+            if id == first then return second end
+            if id == second then return first end
+            return id
+        end)
+    end
+    previous[screen:id()] = nil
 end
 
 local function reflow()
@@ -286,12 +300,32 @@ local function reflow()
                     local before = window:frame()
                     if Layout.frameChanged(before, frame) then window:setFrame(frame, 0) end
                     local actual = window:frame()
-                    if preferences.floatOversize and (actual.w > frame.w + 8 or actual.h > frame.h + 8) then
-                        floated[window:id()] = "minimum"
-                        rejected = true
+                    local tooWide, tooTall = actual.w > frame.w + 8, actual.h > frame.h + 8
+                    if tooWide or tooTall then
+                        local windowID = window:id()
+                        local minimum = minimumSizes[windowID] or {w=0,h=0}
+                        if tooWide then minimum.w = math.max(minimum.w, actual.w) end
+                        if tooTall then minimum.h = math.max(minimum.h, actual.h) end
+                        minimumSizes[windowID] = minimum
                         diagnose(("Rejected tile %dx%d; app returned %dx%d"):format(
                             math.floor(frame.w), math.floor(frame.h), math.floor(actual.w), math.floor(actual.h)), window)
-                        if Layout.frameChanged(before, actual) then window:setFrame(before, 0) end
+                        local target = preferences.fitOversize and Layout.largerSlot(frames, index, minimum, function(other)
+                            local otherID = group.ids[other]
+                            return not floated[otherID] and Layout.fits(frame, minimumSizes[otherID])
+                        end)
+                        if target or preferences.floatOversize then
+                            if Layout.frameChanged(before, actual) then window:setFrame(before, 0) end
+                            rejected = true
+                        end
+                        if target then
+                            swapOrder(windowID, group.ids[target], group.screen)
+                            nextMembership[id] = nil
+                            remember(window, group.screen)
+                            diagnose("Retrying in a larger tile", window)
+                            break
+                        elseif preferences.floatOversize then
+                            floated[windowID] = "minimum"
+                        end
                     end
                     remember(window, group.screen)
                     diagnoseStatus(window, windowStatus(window))
@@ -336,7 +370,7 @@ lifetime:subscribe(events.windowDestroyed, function(window)
         floated[id] = nil
         order[id] = nil
         placed[id] = nil
-        firstSeen[id], openingSizes[id], snappedSides[id], tracedStatus[id] = nil, nil, nil, nil
+        firstSeen[id], openingSizes[id], snappedSides[id], tracedStatus[id], minimumSizes[id] = nil, nil, nil, nil, nil
         for key, tree in pairs(trees) do
             trees[key] = Layout.mapTiles(tree, function(leaf) if leaf ~= id then return leaf end end)
         end
@@ -370,19 +404,6 @@ local function dropTarget(window, point)
             and otherScreen:id() == screen:id() and eligible(other)
             and Layout.inside(other:frame(), point, 12) then return other end
     end
-end
-
-local function swapOrder(first, second, screen)
-    order[first], order[second] = order[second], order[first]
-    local key = desktopKey(screen)
-    if trees[key] then
-        trees[key] = Layout.mapTiles(trees[key], function(id)
-            if id == first then return second end
-            if id == second then return first end
-            return id
-        end)
-    end
-    previous[screen:id()] = nil
 end
 
 local function splitDrop(window, other, screen, axis, first)
@@ -661,7 +682,7 @@ local function retile()
     for _, window in ipairs(filter:getWindows()) do
         local id = window:id()
         if eligible(window) and floated[id] ~= true then
-            floated[id], placed[id], snappedSides[id] = nil, nil, nil
+            floated[id], placed[id], snappedSides[id], minimumSizes[id] = nil, nil, nil, nil
         end
     end
     previous = {}

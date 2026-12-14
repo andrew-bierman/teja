@@ -12,6 +12,7 @@ struct Preferences: Codable {
     var retileNativeSnap: Bool
     var autoFloatManual: Bool
     var resizeNeighbors: Bool
+    var fitOversize: Bool
     var floatOversize: Bool
     var restoreLayouts: Bool
     var retileOnDisplayChange: Bool
@@ -134,6 +135,7 @@ struct SettingsView: View {
             }
             Section("Floating") {
                 Toggle("Float manually moved windows", isOn: $draft.preferences.autoFloatManual)
+                Toggle("Try a larger tile when needed", isOn: $draft.preferences.fitOversize)
                 Toggle("Float windows that cannot fit", isOn: $draft.preferences.floatOversize)
             }
         }

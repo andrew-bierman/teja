@@ -99,6 +99,21 @@ local function directionScore(origin, target, direction)
     return forward + math.abs(sideways) * 2
 end
 
+local function fits(frame, minimum)
+    return frame and (not minimum or (frame.w + 8 >= minimum.w and frame.h + 8 >= minimum.h))
+end
+
+local function largerSlot(frames, index, minimum, canExchange)
+    local best, area
+    for other, frame in pairs(frames) do
+        if other ~= index and fits(frame, minimum) and canExchange(other) then
+            local size = frame.w * frame.h
+            if not area or size < area or (size == area and other < best) then best, area = other, size end
+        end
+    end
+    return best
+end
+
 local function nativeSnap(frame, area, tolerance, allowFill)
     local function segment(start, size, origin, length)
         local ending, midpoint = start + size, origin + length / 2
@@ -245,6 +260,8 @@ if not hs then
     assert(not inside(area, {x = -999, y = 100}, 20))
     assert(nativeSnap(three[1], area, 24) == "left")
     assert(nativeSnap(three[2], area, 24) == "top-right")
+    assert(largerSlot(three, 2, {w=495,h=470}, function() return true end) == 1)
+    assert(not largerSlot(three, 2, {w=495,h=470}, function(i) return i ~= 1 end))
     local regions = freeRegions(area, {three[2]}, 8)
     assert(#regions == 2)
     local available = regionFrames(regions, 2, false, 8)
@@ -269,6 +286,8 @@ return {
     treeFrames = treeFrames,
     dropRegion = dropRegion,
     directionScore = directionScore,
+    fits = fits,
+    largerSlot = largerSlot,
     nativeSnap = nativeSnap,
     freeRegions = freeRegions,
     regionFrames = regionFrames,

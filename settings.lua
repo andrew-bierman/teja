@@ -146,6 +146,8 @@ return function(actions, preferences, applyAppearance, helper, settingsRules, up
                     fn = function() savePreference("autoFloatManual", not preferences.autoFloatManual) end},
                 {title = "Resize adjacent tiles", checked = preferences.resizeNeighbors,
                     fn = function() savePreference("resizeNeighbors", not preferences.resizeNeighbors) end},
+                {title = "Try a larger tile when needed", checked = preferences.fitOversize,
+                    fn = function() savePreference("fitOversize", not preferences.fitOversize) end},
                 {title = "Float windows that cannot fit", checked = preferences.floatOversize,
                     fn = function() savePreference("floatOversize", not preferences.floatOversize) end},
                 {title = "Retile when displays change", checked = preferences.retileOnDisplayChange,
@@ -195,7 +197,7 @@ return function(actions, preferences, applyAppearance, helper, settingsRules, up
                     hs.alert.show("Invalid Tiles Settings appearance")
                     return
                 end
-                for _, key in ipairs({"autoFloatManual", "resizeNeighbors", "floatOversize", "restoreLayouts", "retileOnDisplayChange"}) do
+                for _, key in ipairs({"autoFloatManual", "resizeNeighbors", "fitOversize", "floatOversize", "restoreLayouts", "retileOnDisplayChange"}) do
                     if type(prefs[key]) ~= "boolean" then hs.alert.show("Invalid Tiles window behavior"); return end
                 end
                 local edited = {}

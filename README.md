@@ -8,7 +8,7 @@ Tiles is an opt-in macOS tiler that uses Hammerspoon for window control and a Sw
 - Drag a shared boundary to resize both tiles when **Resize adjacent tiles** is enabled.
 - Snap a window to a screen edge or corner with macOS. With **Retile around macOS snaps** enabled, the rest of the grid uses the available space.
 - Use **Float or tile focused window** for an exception, and **Retile this Desktop** to reclaim manually positioned windows. The menu shows why the focused window is floating.
-- If an app cannot fit in its tile, Tiles can float it and reflow the rest. Turn this behavior off in Layout settings if an app adjusts its size in a way you prefer.
+- If an app cannot fit in its tile, Tiles can try a larger slot first, then float it and reflow the rest if none fits. Turn this behavior off in Layout settings if an app adjusts its size in a way you prefer.
 
 **Tiles → Diagnostics** can log window decisions and copy the recent trace. The trace leaves window titles out.
 
