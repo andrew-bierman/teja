@@ -18,13 +18,7 @@ App participation, title excerpts, and popup dimensions are editable under **Flo
 
 ## CLI and Tinycast
 
-Run `bin/tiles --help` for actions. In Tinycast, create a custom command with a full path, for example:
-
-```sh
-"$HOME/Code/tiles/bin/tiles" focus left
-```
-
-Give that command a global shortcut in Tinycast. If you want Tinycast to own an existing Tiles binding, clear that binding in **Tiles → Settings → Shortcuts** before recording it in Tinycast. Tiles must be running. The CLI dispatches a window action and does not wait for the window to move.
+Run `bin/tiles --help` for terminal actions. For Tinycast, enable **Custom Commands**, then choose **Settings → Commands → Import Raycast Scripts** and select [integrations/tinycast](integrations/tinycast). The pack adds searchable actions including **Pause Tiles**, **Resume Tiles**, **Tiles Toggle Focused Window Floating**, and **Tiles Retile This Desktop**. Shortcut assignment is optional. The commands use the running Tiles engine and can be imported again to pick up new commands.
 
 ## Development
 

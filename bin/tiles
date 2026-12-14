@@ -4,15 +4,18 @@ usage() {
     printf '%s\n' \
         'Usage: tiles focus {left|right|up|down}' \
         '       tiles swap [left|right|up|down]' \
-        '       tiles {float|retile|toggle-pause|split|settings}'
+        '       tiles {float|retile|pause|resume|toggle-pause|split|settings}'
 }
 
 case "${1-}:${2-}:$#" in
     focus:left:2|focus:right:2|focus:up:2|focus:down:2|swap:left:2|swap:right:2|swap:up:2|swap:down:2)
         action="${1}_${2}"
         ;;
-    swap::1|float::1|retile::1|split::1|settings::1)
+    swap::1|float::1|retile::1|split::1|settings::1|resume::1)
         action="$1"
+        ;;
+    pause::1)
+        action=pause_on
         ;;
     toggle-pause::1)
         action=pause

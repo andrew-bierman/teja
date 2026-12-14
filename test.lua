@@ -56,7 +56,7 @@ hs = {
     canvas = {new = function() return canvas end},
     eventtap = {checkMouseButtons = function() return {left = held} end,
         event = {types = {leftMouseUp = 1, leftMouseDragged = 2}},
-        new = function(_, fn) tap = fn return {start = function(self) return self end} end},
+        new = function(_, fn) tap = fn return {start = function(self) return self end, stop = function() end} end},
     menubar = {new = function() return {setTitle = function() end, setMenu = function(_, fn) menu = fn end} end},
     webview = {usercontent = {new = function() return {setCallback = function(self) return self end} end}},
     alert = {show = function() end},
@@ -94,6 +94,11 @@ assert(a.rect.w == 596 and b.rect.x == 604)
 
 urlEvents["tiles-action"]("tiles-action", {action="focus_right"})
 assert(focused == b)
+urlEvents["tiles-action"]("tiles-action", {action="pause_on"})
+urlEvents["tiles-action"]("tiles-action", {action="pause_on"})
+assert(menu()[4].title == "Resume tiling")
+urlEvents["tiles-action"]("tiles-action", {action="resume"})
+assert(menu()[4].title == "Pause tiling")
 urlEvents["tiles-action"]("tiles-action", {action="unknown"})
 assert(focused == b)
 hotkeys["alt+shift+left"]()

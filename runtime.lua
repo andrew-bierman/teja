@@ -704,8 +704,9 @@ local function retile()
 end
 
 local menu = hs.menubar.new()
-local function togglePause()
-    paused = not paused
+local function setPaused(value)
+    if paused == value then return end
+    paused = value
     if paused then
         previewTap:stop()
         heldWindow, queuedReflow, settlingSnap = nil, nil, nil
@@ -720,6 +721,10 @@ local function togglePause()
         previous = {}
         schedule()
     end
+end
+
+local function togglePause()
+    setPaused(not paused)
 end
 
 local function directional(direction, swap)
@@ -846,7 +851,7 @@ openSettings, settingsItems = dofile(folder .. "settings.lua")(actions, preferen
 end, folder .. ".build/Tiles Settings.app/Contents/MacOS/TilesSettings", settingsRules, updateRules)
 applyAppearance()
 if hs.urlevent then
-    local commandActions = {}
+    local commandActions = {pause_on = function() setPaused(true) end, resume = function() setPaused(false) end}
     for _, action in ipairs(actions) do commandActions[action[1]] = action[4] end
     hs.urlevent.bind("tiles-settings", openSettings)
     hs.urlevent.bind("tiles-action", function(_, params)
