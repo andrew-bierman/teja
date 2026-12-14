@@ -36,10 +36,11 @@ local function desktopKey(screen)
     if space then return screen:id() .. ":" .. space end
 end
 local preferences = {gap = 8, padding = 0, stacked = false, color = "#59b8ff", opacity = 20, preview = true, titleDelay = 650, retileNativeSnap = true, autoFloatManual = false, resizeNeighbors = true,
-    floatOversize = true, restoreLayouts = true, retileOnDisplayChange = true}
+    floatOversize = true, restoreLayouts = true, retileOnDisplayChange = true, diagnostics = false}
 for key, value in pairs(hs.settings.get("tiles.preferences") or {}) do preferences[key] = value end
 local paused, pending, stacked = false, nil, preferences.stacked
-local heldWindow, queuedReflow
+local heldWindow, queuedReflow, settlingSnap
+local trace, tracedStatus = {}, {}
 
 local pid = hs.processInfo and hs.processInfo.processID
 local restored = preferences.restoreLayouts and Session.restore(hs.settings.get("tiles.session"), pid)
@@ -103,6 +104,56 @@ local function windowStatus(window)
     return "Waiting for placement"
 end
 
+local function diagnose(message, window)
+    if not preferences.diagnostics then return end
+    if window then
+        local app = window:application()
+        message = ("%s #%s: %s"):format(app and app:name() or "Window", tostring(window:id()), message)
+    end
+    local entry = os.date("%H:%M:%S") .. " " .. message
+    print("Tiles: " .. entry)
+    table.insert(trace, entry)
+    if #trace > 80 then table.remove(trace, 1) end
+end
+
+local function diagnoseStatus(window, status)
+    if not preferences.diagnostics then return end
+    local id = window:id()
+    if id and tracedStatus[id] ~= status then
+        tracedStatus[id] = status
+        diagnose(status:match("^Title matches") and "Title matches a float rule" or status, window)
+    end
+end
+
+local function visibleDiagnostics()
+    local lines, observed = {}, {}
+    local frontmost = hs.application.frontmostApplication()
+    local activeBundle = frontmost and frontmost:bundleID()
+    local function watched(app)
+        return app and (appEnabled(app:bundleID()) or app:bundleID() == activeBundle)
+    end
+    local function report(window, status)
+        local app, id = window:application(), window:id()
+        if not app or not id then return end
+        if status:match("^Title matches") then status = "Title matches a float rule" end
+        local frame = window:frame()
+        table.insert(lines, ("%s #%s: %s (%d,%d %dx%d)"):format(app:name(), id, status,
+            math.floor(frame.x), math.floor(frame.y), math.floor(frame.w), math.floor(frame.h)))
+    end
+    for _, window in ipairs(filter:getWindows()) do
+        if window:id() then observed[window:id()] = true end
+        local app = window:application()
+        if watched(app) and window:isStandard() then report(window, windowStatus(window)) end
+    end
+    for _, window in ipairs(hs.window.visibleWindows()) do
+        local app, id = window:application(), window:id()
+        if id and not observed[id] and watched(app) and window:isStandard() then
+            report(window, "Visible but absent from the active Desktop window filter")
+        end
+    end
+    return table.concat(lines, "\n")
+end
+
 local function manuallyPlaced(window, screen)
     local last = placed[window:id()]
     return last and screen and last.screen == screen:id()
@@ -117,7 +168,7 @@ local function remember(window, screen)
 end
 
 local function reflow()
-    if hs.eventtap.checkMouseButtons().left then
+    if settlingSnap or hs.eventtap.checkMouseButtons().left then
         queuedReflow = true
         return
     end
@@ -133,11 +184,16 @@ local function reflow()
             placed[windowID], order[windowID], floated[windowID], snappedSides[windowID] = nil, nil, nil, nil
         end
         if windowID and not firstSeen[windowID] then firstSeen[windowID] = now end
-        if eligible(window) then
+        local reason = exclusion(window)
+        if reason then
+            if reason ~= "App is set to float" then diagnoseStatus(window, reason) end
+        else
             local bundle = app and app:bundleID()
             local remaining = preferences.titleDelay - (now - firstSeen[windowID]) / 1000000
             local settle = not order[windowID] and (#titleRules(bundle) > 0 or popupSizes[bundle]) and remaining > 0
             local screen = window:screen()
+            diagnoseStatus(window, settle and "Waiting for new-window grace"
+                or (not screen and "No eligible display") or windowStatus(window))
             if settle then
                 nextAdmission = math.min(nextAdmission or remaining, remaining)
             elseif screen and not openingSizes[windowID] then
@@ -149,10 +205,8 @@ local function reflow()
                 if preferences.retileNativeSnap and side and last.screen == screen:id()
                     and not Layout.frameChanged(last.frame, window:frame()) then
                     local id = screen:id()
-                    local bounds = reserved[id] or {left = -math.huge, right = math.huge}
-                    if side == "left" then bounds.left = math.max(bounds.left, last.frame.x + last.frame.w)
-                    else bounds.right = math.min(bounds.right, last.frame.x) end
-                    reserved[id] = bounds
+                    reserved[id] = reserved[id] or {}
+                    table.insert(reserved[id], last.frame)
                 end
             elseif not settle and preferences.autoFloatManual and manuallyPlaced(window, screen) then
                 floated[windowID] = "manual"
@@ -176,19 +230,20 @@ local function reflow()
         local area = group.screen:frame()
         local key = desktopKey(group.screen)
         local padding = math.min(preferences.padding, math.floor((math.min(area.w, area.h) - 1) / 2))
-        local left, right = area.x + padding, area.x + area.w - padding
+        local inner = {x=area.x+padding, y=area.y+padding, w=area.w-2*padding, h=area.h-2*padding}
         local bounds = reserved[id]
-        if bounds then
-            left = math.max(left, bounds.left + preferences.gap)
-            right = math.min(right, bounds.right - preferences.gap)
+        local regions = bounds and Layout.freeRegions(inner, bounds, preferences.gap) or {inner}
+        local signatureParts = {key or id, table.concat(group.ids, ",")}
+        for _, rect in ipairs(regions) do
+            table.insert(signatureParts, table.concat({rect.x, rect.y, rect.w, rect.h}, ","))
         end
-        local inner = {x = left, y = area.y + padding, w = right - left, h = area.h - 2 * padding}
-        local signature = table.concat({key or id, left, inner.y, inner.w, inner.h, table.concat(group.ids, ",")}, ":")
+        local signature = table.concat(signatureParts, ":")
         nextMembership[id] = signature
-        if previous[id] ~= signature and inner.w > 0 and inner.h > 0 then
-            local renderTree = Layout.defaultTree(group.ids, stacked)
-            local frames = Layout.layout(inner, #group.windows, stacked, preferences.gap)
-            if trees[key] then
+        if previous[id] ~= signature and #regions > 0 then
+            local renderTree = #regions == 1 and Layout.defaultTree(group.ids, stacked)
+            local frames = Layout.regionFrames(regions, #group.windows, stacked, preferences.gap)
+            inner = regions[1]
+            if #regions == 1 and trees[key] then
                 local byID, present = {}, {}
                 for _, windowID in ipairs(group.ids) do present[windowID] = true end
                 local canonical = trees[key]
@@ -224,21 +279,28 @@ local function reflow()
                 trees[key] = canonical
                 for index, windowID in ipairs(group.ids) do frames[index] = byID[windowID] end
             end
-            rendered[id] = {key = key, tree = renderTree, area = inner}
+            rendered[id] = renderTree and {key = key, tree = renderTree, area = inner} or nil
             for index, window in ipairs(group.windows) do
                 local frame = frames[index]
-                if frame.h > 0 and frame.w > 0 then
+                if frame and frame.h > 0 and frame.w > 0 then
                     local before = window:frame()
                     if Layout.frameChanged(before, frame) then window:setFrame(frame, 0) end
                     local actual = window:frame()
                     if preferences.floatOversize and (actual.w > frame.w + 8 or actual.h > frame.h + 8) then
                         floated[window:id()] = "minimum"
                         rejected = true
+                        diagnose(("Rejected tile %dx%d; app returned %dx%d"):format(
+                            math.floor(frame.w), math.floor(frame.h), math.floor(actual.w), math.floor(actual.h)), window)
                         if Layout.frameChanged(before, actual) then window:setFrame(before, 0) end
                     end
                     remember(window, group.screen)
+                    diagnoseStatus(window, windowStatus(window))
+                else
+                    diagnoseStatus(window, "No usable tile in the remaining area")
                 end
             end
+        elseif #regions == 0 then
+            for _, window in ipairs(group.windows) do diagnoseStatus(window, "macOS snap occupies the display") end
         end
     end
     previous = nextMembership
@@ -274,7 +336,7 @@ lifetime:subscribe(events.windowDestroyed, function(window)
         floated[id] = nil
         order[id] = nil
         placed[id] = nil
-        firstSeen[id], openingSizes[id], snappedSides[id] = nil, nil, nil
+        firstSeen[id], openingSizes[id], snappedSides[id], tracedStatus[id] = nil, nil, nil, nil
         for key, tree in pairs(trees) do
             trees[key] = Layout.mapTiles(tree, function(leaf) if leaf ~= id then return leaf end end)
         end
@@ -371,17 +433,18 @@ local function finishMove(window, point)
     -- A half-screen resize can settle after the pointer has left the snap zone.
     local side
     local full = screen:fullFrame()
-    local edge = point and (point.x <= full.x + 20 or point.x >= full.x + full.w - 20)
+    local edge = point and not Layout.inside(full, point, 20)
     local sameOuterEdge = math.abs(frame.x - last.frame.x) <= 3
         or math.abs(frame.x + frame.w - last.frame.x - last.frame.w) <= 3
     if (resized or not other) and (edge or not resized or not sameOuterEdge or math.abs(frame.h - last.frame.h) > 3) then
-        local tolerance = edge and math.max(32, full.w * 0.12) or 24
-        side = Layout.nativeSnapSide(frame, screen:frame(), tolerance) or Layout.nativeSnapSide(frame, full, tolerance)
+        side = Layout.nativeSnap(frame, screen:frame(), 32, edge) or Layout.nativeSnap(frame, full, 32, edge)
     end
     snappedSides[id] = side
     if side then
         floated[id] = "manual"
         remember(window, screen)
+        diagnose(("Accepted macOS %s snap at (%d, %d), %dx%d"):format(side,
+            math.floor(frame.x), math.floor(frame.y), math.floor(frame.w), math.floor(frame.h)), window)
         if preferences.retileNativeSnap then reflow() end
         return
     end
@@ -429,7 +492,9 @@ filter:subscribe(events.windowMoved, function(window)
         if not protected(id) and manuallyPlaced(window, window:screen()) then heldWindow = window end
         return
     end
+    if settlingSnap == window:id() then return end
     if not order[window:id()] then
+        diagnoseStatus(window, "Move event before first placement; retrying")
         schedule()
     else
         finishMove(window, hs.mouse.absolutePosition())
@@ -462,7 +527,13 @@ local previewTap = hs.eventtap.new({mouseEvents.leftMouseDragged, mouseEvents.le
         if window or queuedReflow then
             local screen = window and window:screen()
             local edge = screen and not Layout.inside(screen:fullFrame(), point, 20)
-            hs.timer.doAfter(edge and 0.30 or 0.05, function()
+            if edge then
+                settlingSnap = window:id()
+                diagnose("Waiting for macOS screen-edge placement", window)
+            end
+            hs.timer.doAfter(edge and 0.55 or 0.05, function()
+                if edge and settlingSnap ~= window:id() then return end
+                if edge then settlingSnap = nil end
                 if paused then return end
                 if hs.eventtap.checkMouseButtons().left then
                     heldWindow = heldWindow or window
@@ -481,8 +552,7 @@ local previewTap = hs.eventtap.new({mouseEvents.leftMouseDragged, mouseEvents.le
     local point = event:location()
     local window = hs.window.focusedWindow()
     local screen = window and window:screen()
-    if window and eligible(window) and not protected(window:id())
-        and manuallyPlaced(window, screen) then heldWindow = window end
+    if window and eligible(window) and order[window:id()] and not protected(window:id()) then heldWindow = window end
     if not preferences.preview then return false end
     if screen and not Layout.inside(screen:fullFrame(), point, 20) then
         hidePreview()
@@ -603,7 +673,7 @@ local function togglePause()
     paused = not paused
     if paused then
         previewTap:stop()
-        heldWindow, queuedReflow = nil, nil
+        heldWindow, queuedReflow, settlingSnap = nil, nil, nil
         hidePreview()
     else
         previewTap:start()
@@ -757,6 +827,19 @@ if menu then
             {title = "Swap focused tile", fn = swapFocused, disabled = paused},
             {title = "Float or tile focused window", fn = toggleFloat},
             {title = "Focused window: " .. windowStatus(hs.window.focusedWindow()), disabled = true},
+            {title = "Diagnostics", menu = {
+                {title = "Log window decisions", checked = preferences.diagnostics, fn = function()
+                    preferences.diagnostics = not preferences.diagnostics
+                    tracedStatus = {}
+                    hs.settings.set("tiles.preferences", preferences)
+                    if preferences.diagnostics and not paused then reflow() end
+                end},
+                {title = "Copy Tiles diagnostics", fn = function()
+                    local snapshot = visibleDiagnostics()
+                    hs.pasteboard.setContents("Visible windows\n" .. snapshot .. "\n\nRecent Tiles events\n" .. table.concat(trace, "\n"))
+                    hs.alert.show("Tiles diagnostics copied")
+                end},
+            }},
             {title = "Default split", menu = {
                 {title = "Left / right", checked = not stacked, fn = function() if stacked then toggleSplit() end end},
                 {title = "Top / bottom", checked = stacked, fn = function() if not stacked then toggleSplit() end end},

@@ -99,14 +99,75 @@ local function directionScore(origin, target, direction)
     return forward + math.abs(sideways) * 2
 end
 
-local function nativeSnapSide(frame, area, tolerance)
-    local half = area.w / 2
-    if math.abs(frame.w - half) > (tolerance or 24)
-        or math.abs(frame.y - area.y) > 36
-        or math.abs(frame.y + frame.h - area.y - area.h) > 36 then return end
+local function nativeSnap(frame, area, tolerance, allowFill)
+    local function segment(start, size, origin, length)
+        local ending, midpoint = start + size, origin + length / 2
+        local first = math.abs(start - origin) <= 36
+        local last = math.abs(ending - origin - length) <= 36
+        if first and last then return "full" end
+        if first and math.abs(ending - midpoint) <= tolerance then return "first" end
+        if last and math.abs(start - midpoint) <= tolerance then return "last" end
+    end
+    local horizontal = segment(frame.x, frame.w, area.x, area.w)
+    local vertical = segment(frame.y, frame.h, area.y, area.h)
+    if not horizontal or not vertical then return end
+    if horizontal == "full" and vertical == "full" then return allowFill and "full" or nil end
+    local side = horizontal == "first" and "left" or "right"
+    local row = vertical == "first" and "top" or "bottom"
+    if horizontal == "full" then return row end
+    if vertical == "full" then return side end
+    return row .. "-" .. side
+end
 
-    if math.abs(frame.x - area.x) <= 32 then return "left" end
-    if math.abs(frame.x + frame.w - area.x - area.w) <= 32 then return "right" end
+local function freeRegions(area, occupied, gap)
+    local regions = {area}
+    for _, window in ipairs(occupied) do
+        local remaining = {}
+        local function add(x, y, right, bottom)
+            if right > x and bottom > y then table.insert(remaining, {x=x, y=y, w=right-x, h=bottom-y}) end
+        end
+        for _, region in ipairs(regions) do
+            local right, bottom = region.x + region.w, region.y + region.h
+            local x, y = math.max(region.x, window.x-gap), math.max(region.y, window.y-gap)
+            local r, b = math.min(right, window.x+window.w+gap), math.min(bottom, window.y+window.h+gap)
+            if x >= r or y >= b then
+                table.insert(remaining, region)
+            else
+                add(region.x, region.y, right, y)
+                add(region.x, b, right, bottom)
+                add(region.x, y, x, b)
+                add(r, y, right, b)
+            end
+        end
+        regions = remaining
+    end
+    table.sort(regions, function(a,b)
+        local aa, ba = a.w*a.h, b.w*b.h
+        if aa ~= ba then return aa > ba end
+        if a.y ~= b.y then return a.y < b.y end
+        return a.x < b.x
+    end)
+    return regions
+end
+
+local function regionFrames(regions, count, stacked, gap)
+    local assigned, frames = {}, {}
+    for index = 1, count do
+        local best, score
+        for j, region in ipairs(regions) do
+            local share = region.w * region.h / (#(assigned[j] or {}) + 1)
+            if not score or share > score then best, score = j, share end
+        end
+        if best then
+            assigned[best] = assigned[best] or {}
+            table.insert(assigned[best], index)
+        end
+    end
+    for j, indexes in pairs(assigned) do
+        local region = layout(regions[j], #indexes, stacked, gap)
+        for k, index in ipairs(indexes) do frames[index] = region[k] end
+    end
+    return frames
 end
 
 local function defaultTree(ids, stacked)
@@ -182,8 +243,14 @@ if not hs then
     assert(frameChanged(three[1], three[2]))
     assert(inside(three[2], {x = -250, y = 100}, 12))
     assert(not inside(area, {x = -999, y = 100}, 20))
-    assert(nativeSnapSide(three[1], area) == "left")
-    assert(not nativeSnapSide(three[2], area))
+    assert(nativeSnap(three[1], area, 24) == "left")
+    assert(nativeSnap(three[2], area, 24) == "top-right")
+    local regions = freeRegions(area, {three[2]}, 8)
+    assert(#regions == 2)
+    local available = regionFrames(regions, 2, false, 8)
+    for _, frame in ipairs(available) do
+        assert(frame.x + frame.w <= three[2].x or frame.y >= three[2].y + three[2].h)
+    end
     local pair = defaultTree({1, 2}, false)
     assert(resizeTree(pair, 1, area, three[1], {x=area.x,y=area.y,w=650,h=area.h}, 8))
     local resized = {}
@@ -202,7 +269,9 @@ return {
     treeFrames = treeFrames,
     dropRegion = dropRegion,
     directionScore = directionScore,
-    nativeSnapSide = nativeSnapSide,
+    nativeSnap = nativeSnap,
+    freeRegions = freeRegions,
+    regionFrames = regionFrames,
     defaultTree = defaultTree,
     resizeTree = resizeTree,
 }

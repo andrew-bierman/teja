@@ -100,6 +100,22 @@ local nativeFrame = {x = 600, y = 0, w = 600, h = 700}
 b.rect = nativeFrame
 events.moved(b)
 assert(b.rect == nativeFrame and a.rect.x == 0 and a.rect.w == 592, "native snap should reserve its half")
+-- An edge release may arrive before the final native corner frame.
+menu()[5].fn()
+local oldA = a.rect
+held = true
+b.rect = {x=595,y=345,w=b.rect.w,h=b.rect.h}
+events.moved(b)
+held = false
+pointer = {x=1199,y=698}
+tap({getType=function() return 1 end,location=function() return pointer end})
+b.rect = {x=600,y=350,w=600,h=350}
+events.moved(b)
+assert(a.rect == oldA, "Tiles moved the other window before macOS finished snapping")
+pending()
+assert(b.rect.x == 600 and b.rect.y == 350 and b.rect.w == 600 and b.rect.h == 350)
+assert(a.rect.x+a.rect.w <= 600 or a.rect.y+a.rect.h <= 350, "remaining tile overlaps native quarter")
+
 menu()[5].fn()
 assert(b.rect.x == 0 and a.rect.x == 604, "retile should rejoin the reserved window")
 hotkeys["ctrl+alt+shift+f"]()
