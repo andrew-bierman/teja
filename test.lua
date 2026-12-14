@@ -1,0 +1,106 @@
+-- Run from this directory with luajit test.lua.
+local events, hotkeys, windows = {}, {}, {}
+local pending, menu, tap, pointer, held, focused
+local area = {x = 0, y = 0, w = 1000, h = 700}
+local screen = {id = function() return 1 end, frame = function() return area end, fullFrame = function() return area end}
+local app = {bundleID = function() return "com.mitchellh.ghostty" end, name = function() return "Ghostty" end}
+
+local function addWindow(id)
+    local window = {rect = {x = 0, y = 0, w = 400, h = 300}, writes = 0}
+    function window:id() return id end
+    function window:application() return app end
+    function window:isStandard() return true end
+    function window:title() return "Terminal" end
+    function window:screen() return screen end
+    function window:frame() return self.rect end
+    function window:focus() focused = self end
+    function window:setFrame(rect) self.rect, self.writes = rect, self.writes + 1 end
+    table.insert(windows, window)
+    return window
+end
+
+local filter = {
+    setOverrideFilter = function(self) return self end,
+    getWindows = function() return windows end,
+    isWindowAllowed = function() return true end,
+    subscribe = function(_, event, callback)
+        events[type(event) == "table" and "changed" or event] = callback
+    end,
+}
+local canvas = {{}}
+for _, method in ipairs({"level", "clickActivating", "appendElements", "frame", "show", "hide"}) do
+    canvas[method] = function(self) return self end
+end
+hs = {
+    window = {filter = {new = function() return filter end, windowsChanged = "changed",
+        windowMoved = "moved", windowDestroyed = "closed"}, focusedWindow = function() return focused end},
+    mouse = {absolutePosition = function() return pointer end},
+    spaces = {activeSpaceOnScreen = function() return 12 end},
+    settings = {get = function() end},
+    application = {frontmostApplication = function() return app end},
+    timer = {absoluteTime = function() return 1000000000 end,
+        doAfter = function(_, fn) pending = fn return {stop = function() end} end},
+    hotkey = {bind = function(mods, key, fn)
+        hotkeys[table.concat(mods, "+") .. "+" .. key] = fn
+        return {delete = function() end}
+    end},
+    keycodes = {map = setmetatable({}, {__index = function(_, key) return key end})},
+    canvas = {new = function() return canvas end},
+    eventtap = {checkMouseButtons = function() return {left = held} end,
+        event = {types = {leftMouseUp = 1, leftMouseDragged = 2}},
+        new = function(_, fn) tap = fn return {start = function(self) return self end} end},
+    menubar = {new = function() return {setTitle = function() end, setMenu = function(_, fn) menu = fn end} end},
+    webview = {usercontent = {new = function() return {setCallback = function(self) return self end} end}},
+    alert = {show = function() end},
+}
+
+local a, b, c = addWindow(1), addWindow(2), addWindow(3)
+focused = a
+dofile("./init.lua")
+pending()
+assert(a.rect.x == 0 and b.rect.x == 504 and c.rect.y == 354)
+
+-- Drop the bottom-right window onto the left edge of the top-right window.
+pointer, held = {x = 530, y = 140}, true
+c.rect = {x = 515, y = 100, w = 496, h = 346}
+local writes = c.writes
+events.moved(c)
+events.changed()
+pending()
+assert(c.writes == writes and b.rect.x == 504, "windows moved before release")
+held = false
+tap({getType = function() return 1 end, location = function() return pointer end})
+pending()
+assert(c.rect.x == 504 and b.rect.x > c.rect.x and b.rect.y == c.rect.y)
+
+-- Closing the split expands the sibling, and changing display width invalidates the layout.
+windows[3] = nil
+events.closed(c)
+events.changed()
+pending()
+assert(b.rect.x == 504 and b.rect.w == 496 and b.rect.h == 700)
+area = {x = 0, y = 0, w = 1200, h = 700}
+events.changed()
+pending()
+assert(a.rect.w == 596 and b.rect.x == 604)
+
+hotkeys["ctrl+alt+right"]()
+assert(focused == b)
+hotkeys["ctrl+alt+shift+left"]()
+assert(b.rect.x == 0 and a.rect.x == 604)
+-- macOS posts the final frame after the pointer has moved away from the edge.
+pointer = {x = 820, y = 300}
+local nativeFrame = {x = 600, y = 0, w = 600, h = 700}
+b.rect = nativeFrame
+events.moved(b)
+assert(b.rect == nativeFrame and a.rect.x == 0 and a.rect.w == 592, "native snap should reserve its half")
+menu()[5].fn()
+assert(b.rect.x == 0 and a.rect.x == 604, "retile should rejoin the reserved window")
+hotkeys["ctrl+alt+shift+f"]()
+pending()
+local floating = b.rect
+events.changed()
+pending()
+assert(b.rect == floating and a.rect.w == 1200, "explicit float was moved")
+assert(menu()[5].title == "Retile this Desktop")
+print("Split, release, close, display resize, directional swap, native snap reservation, and float checks passed")

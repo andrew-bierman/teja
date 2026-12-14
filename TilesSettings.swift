@@ -1,0 +1,153 @@
+import AppKit
+import SwiftUI
+
+struct Preferences: Codable {
+    var gap: Int
+    var padding: Int
+    var stacked: Bool
+    var color: String
+    var opacity: Int
+    var preview: Bool
+    var titleDelay: Int
+    var retileNativeSnap: Bool
+}
+
+struct Shortcut: Codable, Identifiable {
+    let id: String
+    let label: String
+    var chord: String
+}
+
+struct Settings: Codable {
+    var preferences: Preferences
+    var shortcuts: [Shortcut]
+}
+
+@main
+struct TilesSettings: App {
+    @NSApplicationDelegateAdaptor(SettingsDelegate.self) private var delegate
+    private let initial: Settings
+
+    init() {
+        guard let line = readLine(),
+              let settings = try? JSONDecoder().decode(Settings.self, from: Data(line.utf8)) else {
+            exit(2)
+        }
+        if CommandLine.arguments.contains("--check") {
+            guard let output = try? JSONEncoder().encode(settings) else { exit(2) }
+            FileHandle.standardOutput.write(output)
+            exit(0)
+        }
+        initial = settings
+    }
+
+    var body: some Scene {
+        Window("Tiles Settings", id: "tiles-settings") {
+            SettingsView(initial: initial)
+                .frame(minWidth: 460, minHeight: 370)
+        }
+        .defaultSize(width: 520, height: 540)
+    }
+}
+
+final class SettingsDelegate: NSObject, NSApplicationDelegate {
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        NSApp.setActivationPolicy(.accessory)
+        NSApp.activate()
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+}
+
+struct SettingsView: View {
+    @State private var draft: Settings
+
+    init(initial: Settings) {
+        // Each settings process opens one editing session from Hammerspoon's current settings.
+        _draft = State(initialValue: initial)
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            TabView {
+                layout.tabItem { Label("Layout", systemImage: "rectangle.split.2x1") }
+                keyboard.tabItem { Label("Shortcuts", systemImage: "keyboard") }
+            }
+            Divider()
+            HStack {
+                Spacer()
+                Button("Cancel") { NSApp.terminate(nil) }
+                    .keyboardShortcut(.cancelAction)
+                Button("Apply") {
+                    guard let output = try? JSONEncoder().encode(draft) else { return }
+                    FileHandle.standardOutput.write(output)
+                    NSApp.terminate(nil)
+                }
+                .keyboardShortcut(.defaultAction)
+            }
+            .padding(14)
+        }
+    }
+
+    private var layout: some View {
+        Form {
+            Section("Layout") {
+                Picker("Default split", selection: $draft.preferences.stacked) {
+                    Text("Left / right").tag(false)
+                    Text("Top / bottom").tag(true)
+                }
+                Stepper("Tile gap: \(draft.preferences.gap) pt", value: $draft.preferences.gap, in: 0...64)
+                Stepper("Screen padding: \(draft.preferences.padding) pt", value: $draft.preferences.padding, in: 0...100)
+                Toggle("Retile around macOS snaps", isOn: $draft.preferences.retileNativeSnap)
+            }
+            Section("Drag preview") {
+                Toggle("Show preview", isOn: $draft.preferences.preview)
+                ColorPicker("Highlight color", selection: highlightColor, supportsOpacity: false)
+                LabeledContent("Fill opacity") {
+                    Slider(value: opacity, in: 0...100, step: 1)
+                        .accessibilityLabel("Fill opacity")
+                    Text("\(draft.preferences.opacity)%").monospacedDigit()
+                }
+            }
+            Section("Window rules") {
+                Stepper("New window grace: \(draft.preferences.titleDelay) ms",
+                        value: $draft.preferences.titleDelay, in: 0...3000, step: 50)
+                Text("App participation and float rules are in the Tiles menu.")
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private var keyboard: some View {
+        Form {
+            Section {
+                ForEach($draft.shortcuts) { $shortcut in
+                    TextField(shortcut.label, text: $shortcut.chord, prompt: Text("Off"))
+                        .textFieldStyle(.roundedBorder)
+                }
+            } footer: {
+                Text("Use a chord like ctrl+alt+left. Clear a field to disable that shortcut.")
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private var opacity: Binding<Double> {
+        Binding(get: { Double(draft.preferences.opacity) }, set: { draft.preferences.opacity = Int($0) })
+    }
+
+    private var highlightColor: Binding<Color> {
+        Binding {
+            let hex = UInt32(draft.preferences.color.dropFirst(), radix: 16) ?? 0x59b8ff
+            return Color(red: Double((hex >> 16) & 255) / 255,
+                         green: Double((hex >> 8) & 255) / 255, blue: Double(hex & 255) / 255)
+        } set: { value in
+            guard let color = NSColor(value).usingColorSpace(.sRGB) else { return }
+            draft.preferences.color = String(format: "#%02x%02x%02x",
+                                              Int((color.redComponent * 255).rounded()),
+                                              Int((color.greenComponent * 255).rounded()),
+                                              Int((color.blueComponent * 255).rounded()))
+        }
+    }
+}
