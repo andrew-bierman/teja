@@ -155,7 +155,12 @@ a.minWidth = 900
 a.rect = {x=a.rect.x,y=a.rect.y,w=900,h=a.rect.h}
 menu()[5].fn()
 pending()
-assert(b.rect.w == 1200, "remaining tile should expand when no available slot fits")
+assert(a.rect.w >= 900 and b.rect.x >= 900, "grid should enlarge a slot when no existing slot fits")
+a.minWidth = 1400
+a.rect = {x=a.rect.x,y=a.rect.y,w=1400,h=a.rect.h}
+menu()[5].fn()
+pending()
+assert(b.rect.w == 1200, "remaining tile should expand when the app is larger than the display")
 focused = a
 assert(menu()[8].title:find("minimum size", 1, true))
 print("Split, release, close, display resize, directional swap, native snap reservation, resize, reload, and minimum-size checks passed")

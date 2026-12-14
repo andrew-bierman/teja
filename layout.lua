@@ -193,6 +193,55 @@ local function defaultTree(ids, stacked)
     return #ids > 1 and {ids[1], tail, axis = stacked and "y" or "x"} or ids[1]
 end
 
+local function fitTree(ids, minimums, area, gap, stacked)
+    local ranked = {}
+    for _, id in ipairs(ids) do table.insert(ranked, id) end
+    local function weight(id)
+        local size = minimums[id]
+        return size and math.max(1, size.w) * math.max(1, size.h) or 0
+    end
+    table.sort(ranked, function(a,b)
+        local wa, wb = weight(a), weight(b)
+        if wa ~= wb then return wa > wb end
+        return a < b
+    end)
+
+    -- shortcut: bound the search so crowded layouts cannot stall the event loop.
+    local remainingAttempts = 64
+    local function pack(index, room)
+        remainingAttempts = remainingAttempts - 1
+        if remainingAttempts < 0 then return end
+        local id = ranked[index]
+        if not fits(room, minimums[id]) then return end
+        if index == #ranked then return id end
+        local minimum = minimums[id]
+        if not minimum then
+            local remaining = {}
+            for i = index, #ranked do table.insert(remaining, ranked[i]) end
+            return defaultTree(remaining, stacked)
+        end
+        local xShare = minimum.w > 0 and minimum.w / room.w or math.huge
+        local yShare = minimum.h > 0 and minimum.h / room.h or math.huge
+        local axes = xShare <= yShare and {"x", "y"} or {"y", "x"}
+        for _, axis in ipairs(axes) do
+            local size = axis == "x" and "w" or "h"
+            local available = room[size] - gap
+            local needed = math.ceil(math.max(1, minimum[size]))
+            if minimum[size] > 0 and needed < available then
+                -- A small cushion avoids losing a point to floating-point rounding.
+                local ratio = (needed + 0.01) / available
+                local first, rest = divide(room, axis, ratio, gap)
+                if fits(first, minimum) then
+                    local tail = pack(index + 1, rest)
+                    if tail then return {id, tail, axis=axis, ratio=ratio} end
+                end
+            end
+        end
+    end
+
+    if #ranked > 0 and area.w > 1 and area.h > 1 then return pack(1, area) end
+end
+
 local function resizeTree(node, id, area, before, after, gap)
     if type(node) ~= "table" then return false, node == id end
     local a, b = divide(area, node.axis, node.ratio, gap)
@@ -268,6 +317,12 @@ if not hs then
     for _, frame in ipairs(available) do
         assert(frame.x + frame.w <= three[2].x or frame.y >= three[2].y + three[2].h)
     end
+    local chrome = {w=626,h=469}
+    local constrained = fitTree({1,2,3,4}, {[2]=chrome,[3]=chrome}, {x=0,y=0,w=1728,h=1084}, 8, false)
+    local fitted = {}
+    treeFrames(constrained, {x=0,y=0,w=1728,h=1084}, fitted, 8)
+    assert(fitted[2].w >= 626 and fitted[2].h >= 469 and fitted[3].w >= 626 and fitted[3].h >= 469)
+    assert(not fitTree({1,2}, {[1]={w=2000,h=100}}, area, 8, false))
     local pair = defaultTree({1, 2}, false)
     assert(resizeTree(pair, 1, area, three[1], {x=area.x,y=area.y,w=650,h=area.h}, 8))
     local resized = {}
@@ -292,5 +347,6 @@ return {
     freeRegions = freeRegions,
     regionFrames = regionFrames,
     defaultTree = defaultTree,
+    fitTree = fitTree,
     resizeTree = resizeTree,
 }

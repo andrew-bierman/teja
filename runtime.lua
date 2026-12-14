@@ -313,15 +313,21 @@ local function reflow()
                             local otherID = group.ids[other]
                             return not floated[otherID] and Layout.fits(frame, minimumSizes[otherID])
                         end)
-                        if target or preferences.floatOversize then
+                        local fitted = not target and preferences.fitOversize and key and #regions == 1
+                            and Layout.fitTree(group.ids, minimumSizes, inner, preferences.gap, stacked)
+                        if target or fitted or preferences.floatOversize then
                             if Layout.frameChanged(before, actual) then window:setFrame(before, 0) end
                             rejected = true
                         end
-                        if target then
-                            swapOrder(windowID, group.ids[target], group.screen)
+                        if target or fitted then
+                            if target then
+                                swapOrder(windowID, group.ids[target], group.screen)
+                            else
+                                trees[key] = fitted
+                            end
                             nextMembership[id] = nil
                             remember(window, group.screen)
-                            diagnose("Retrying in a larger tile", window)
+                            diagnose(target and "Retrying in a larger tile" or "Resizing the grid to fit the window", window)
                             break
                         elseif preferences.floatOversize then
                             floated[windowID] = "minimum"
