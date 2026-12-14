@@ -10,6 +10,11 @@ struct Preferences: Codable {
     var preview: Bool
     var titleDelay: Int
     var retileNativeSnap: Bool
+    var autoFloatManual: Bool
+    var resizeNeighbors: Bool
+    var floatOversize: Bool
+    var restoreLayouts: Bool
+    var retileOnDisplayChange: Bool
 }
 
 struct Shortcut: Codable, Identifiable {
@@ -18,9 +23,21 @@ struct Shortcut: Codable, Identifiable {
     var chord: String
 }
 
+struct AppRule: Codable, Identifiable {
+    let id: String
+    let name: String
+    var enabled: Bool
+    var titles: String
+    var small: Bool
+    var width: Int
+    var height: Int
+}
+
 struct Settings: Codable {
     var preferences: Preferences
     var shortcuts: [Shortcut]
+    var rules: [AppRule]
+    let focusedStatus: String
 }
 
 @main
@@ -61,10 +78,12 @@ final class SettingsDelegate: NSObject, NSApplicationDelegate {
 
 struct SettingsView: View {
     @State private var draft: Settings
+    @State private var selectedApp: String?
 
     init(initial: Settings) {
         // Each settings process opens one editing session from Hammerspoon's current settings.
         _draft = State(initialValue: initial)
+        _selectedApp = State(initialValue: initial.rules.first?.id)
     }
 
     var body: some View {
@@ -72,6 +91,7 @@ struct SettingsView: View {
             TabView {
                 layout.tabItem { Label("Layout", systemImage: "rectangle.split.2x1") }
                 keyboard.tabItem { Label("Shortcuts", systemImage: "keyboard") }
+                rules.tabItem { Label("Float Rules", systemImage: "line.3.horizontal.decrease") }
             }
             Divider()
             HStack {
@@ -99,6 +119,9 @@ struct SettingsView: View {
                 Stepper("Tile gap: \(draft.preferences.gap) pt", value: $draft.preferences.gap, in: 0...64)
                 Stepper("Screen padding: \(draft.preferences.padding) pt", value: $draft.preferences.padding, in: 0...100)
                 Toggle("Retile around macOS snaps", isOn: $draft.preferences.retileNativeSnap)
+                Toggle("Resize adjacent tiles", isOn: $draft.preferences.resizeNeighbors)
+                Toggle("Retile when displays change", isOn: $draft.preferences.retileOnDisplayChange)
+                Toggle("Restore layout on reload", isOn: $draft.preferences.restoreLayouts)
             }
             Section("Drag preview") {
                 Toggle("Show preview", isOn: $draft.preferences.preview)
@@ -109,11 +132,9 @@ struct SettingsView: View {
                     Text("\(draft.preferences.opacity)%").monospacedDigit()
                 }
             }
-            Section("Window rules") {
-                Stepper("New window grace: \(draft.preferences.titleDelay) ms",
-                        value: $draft.preferences.titleDelay, in: 0...3000, step: 50)
-                Text("App participation and float rules are in the Tiles menu.")
-                    .foregroundStyle(.secondary)
+            Section("Floating") {
+                Toggle("Float manually moved windows", isOn: $draft.preferences.autoFloatManual)
+                Toggle("Float windows that cannot fit", isOn: $draft.preferences.floatOversize)
             }
         }
         .formStyle(.grouped)
@@ -128,6 +149,35 @@ struct SettingsView: View {
                 }
             } footer: {
                 Text("Use a chord like ctrl+alt+left. Clear a field to disable that shortcut.")
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private var rules: some View {
+        Form {
+            Section("Focused window") {
+                Text(draft.focusedStatus)
+                Stepper("New window grace: \(draft.preferences.titleDelay) ms",
+                        value: $draft.preferences.titleDelay, in: 0...3000, step: 50)
+            }
+            Section("Application") {
+                Picker("App", selection: $selectedApp) {
+                    ForEach(draft.rules) { rule in Text(rule.name).tag(Optional(rule.id)) }
+                }
+                if let index = draft.rules.firstIndex(where: { $0.id == selectedApp }) {
+                    Toggle("Tile this app", isOn: $draft.rules[index].enabled)
+                    TextField("Float titles containing", text: $draft.rules[index].titles,
+                              prompt: Text("One phrase per line"), axis: .vertical)
+                        .lineLimit(3...6)
+                    Toggle("Float small new windows", isOn: $draft.rules[index].small)
+                    if draft.rules[index].small {
+                        Stepper("Maximum width: \(draft.rules[index].width) pt",
+                                value: $draft.rules[index].width, in: 100...3000, step: 20)
+                        Stepper("Maximum height: \(draft.rules[index].height) pt",
+                                value: $draft.rules[index].height, in: 100...3000, step: 20)
+                    }
+                }
             }
         }
         .formStyle(.grouped)

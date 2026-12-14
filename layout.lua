@@ -1,0 +1,208 @@
+local function slots(area, count, gap)
+    local frames = {}
+    if count == 0 then return frames end
+
+    local columnGap = math.min(gap, math.max(0, area.w - 2))
+    local split = math.floor((area.w - columnGap) / 2)
+    local rows = count - 1
+    local rowGap = rows > 1 and math.min(gap, math.max(0, math.floor((area.h - rows) / (rows - 1)))) or 0
+    local height = area.h - (rows - 1) * rowGap
+    frames[1] = {x = area.x, y = area.y, w = count == 1 and area.w or split, h = area.h}
+    for index = 2, count do
+        local top = math.floor(height * (index - 2) / rows)
+        local bottom = math.floor(height * (index - 1) / rows)
+        frames[index] = {
+            x = area.x + split + columnGap, y = area.y + top + (index - 2) * rowGap,
+            w = area.w - split - columnGap, h = bottom - top,
+        }
+    end
+    return frames
+end
+
+local function transpose(frame)
+    return {x = frame.y, y = frame.x, w = frame.h, h = frame.w}
+end
+
+local function layout(area, count, stacked, gap)
+    local frames = slots(stacked and transpose(area) or area, count, gap or 8)
+    if stacked then
+        for i, frame in ipairs(frames) do frames[i] = transpose(frame) end
+    end
+    return frames
+end
+
+local function nextTile(ids, focused)
+    if #ids < 2 then return end
+    for index, id in ipairs(ids) do
+        if id == focused then return ids[index % #ids + 1] end
+    end
+end
+
+local function frameChanged(before, after)
+    -- Allow minor rounding differences in reported Accessibility frames.
+    return math.abs(before.x - after.x) > 2 or math.abs(before.y - after.y) > 2
+        or math.abs(before.w - after.w) > 2 or math.abs(before.h - after.h) > 2
+end
+
+local function inside(frame, point, inset)
+    return point.x >= frame.x + inset and point.x < frame.x + frame.w - inset
+        and point.y >= frame.y + inset and point.y < frame.y + frame.h - inset
+end
+
+local function mapTiles(node, leaf)
+    if not node then return end
+    if type(node) == "number" then return leaf(node) end
+    local first, second = mapTiles(node[1], leaf), mapTiles(node[2], leaf)
+    if not first or not second then return first or second end
+    return {first, second, axis = node.axis, ratio = node.ratio}
+end
+
+local function divide(frame, axis, ratio, spacing)
+    local a = {x = frame.x, y = frame.y, w = frame.w, h = frame.h}
+    local b = {x = frame.x, y = frame.y, w = frame.w, h = frame.h}
+    local size = axis == "x" and "w" or "h"
+    local gap = math.min(spacing or 8, math.max(0, frame[size] - 2))
+    local available = frame[size] - gap
+    a[size] = math.floor(available * (ratio or 0.5))
+    if available >= 2 then a[size] = math.max(1, math.min(a[size], available - 1)) end
+    b[size] = available - a[size]
+    b[axis] = frame[axis] + a[size] + gap
+    return a, b
+end
+
+local function treeFrames(node, area, frames, gap)
+    if type(node) == "number" then
+        frames[node] = area
+    elseif node then
+        local a, b = divide(area, node.axis, node.ratio, gap)
+        treeFrames(node[1], a, frames, gap)
+        treeFrames(node[2], b, frames, gap)
+    end
+end
+
+local function dropRegion(frame, point)
+    local x, y = (point.x - frame.x) / frame.w, (point.y - frame.y) / frame.h
+    local dx, dy = math.abs(x - 0.5), math.abs(y - 0.5)
+    if math.max(dx, dy) < 0.27 then return end
+    if dx > dy then return "x", x < 0.5 end
+    return "y", y < 0.5
+end
+
+local function directionScore(origin, target, direction)
+    local dx = target.x + target.w / 2 - origin.x - origin.w / 2
+    local dy = target.y + target.h / 2 - origin.y - origin.h / 2
+    local horizontal = direction == "left" or direction == "right"
+    local forward = horizontal and dx or dy
+    if direction == "left" or direction == "up" then forward = -forward end
+    if forward <= 2 then return end
+    local sideways = horizontal and dy or dx
+    return forward + math.abs(sideways) * 2
+end
+
+local function nativeSnapSide(frame, area, tolerance)
+    local half = area.w / 2
+    if math.abs(frame.w - half) > (tolerance or 24)
+        or math.abs(frame.y - area.y) > 36
+        or math.abs(frame.y + frame.h - area.y - area.h) > 36 then return end
+
+    if math.abs(frame.x - area.x) <= 32 then return "left" end
+    if math.abs(frame.x + frame.w - area.x - area.w) <= 32 then return "right" end
+end
+
+local function defaultTree(ids, stacked)
+    local tail = ids[#ids]
+    for i = #ids - 1, 2, -1 do
+        tail = {ids[i], tail, axis = stacked and "x" or "y", ratio = 1 / (#ids - i + 1)}
+    end
+    return #ids > 1 and {ids[1], tail, axis = stacked and "y" or "x"} or ids[1]
+end
+
+local function resizeTree(node, id, area, before, after, gap)
+    if type(node) ~= "table" then return false, node == id end
+    local a, b = divide(area, node.axis, node.ratio, gap)
+    local changed, found = resizeTree(node[1], id, a, before, after, gap)
+    if not found then changed, found = resizeTree(node[2], id, b, before, after, gap) end
+    if changed or not found then return changed, found end
+
+    local axis = node.axis
+    local size = axis == "x" and "w" or "h"
+    local from, to, boundary
+    if math.abs(before[axis] + before[size] - a[axis] - a[size]) <= 3
+        and math.abs(after[axis] - before[axis]) <= 3 then
+        from, to, boundary = before[axis] + before[size], after[axis] + after[size], a[axis] + a[size]
+    elseif math.abs(before[axis] - b[axis]) <= 3
+        and math.abs(after[axis] + after[size] - before[axis] - before[size]) <= 3 then
+        from, to, boundary = before[axis], after[axis], b[axis]
+    end
+    if from and math.abs(to - from) > 3 then
+        node.ratio = math.max(0.1, math.min(0.9, (a[size] + to - boundary) / (a[size] + b[size])))
+        return true, true
+    end
+    return false, true
+end
+
+if not hs then
+    local area = {x = -1000, y = 24, w = 1000, h = 701}
+    assert(#slots(area, 0, 8) == 0)
+    assert(slots(area, 1, 8)[1].w == 1000)
+    assert(slots(area, 2, 8)[2].x == -496)
+    local three = slots(area, 3, 8)
+    assert(three[3].y == three[2].y + three[2].h + 8)
+    assert(three[3].y + three[3].h == area.y + area.h)
+    for _, stacked in ipairs({false, true}) do
+        local small = {x = -20, y = 30, w = 20, h = 25}
+        local packed = layout(small, 10, stacked, 64)
+        for _, frame in ipairs(packed) do
+            assert(frame.w > 0 and frame.h > 0)
+            assert(frame.x >= small.x and frame.y >= small.y)
+            assert(frame.x + frame.w <= small.x + small.w and frame.y + frame.h <= small.y + small.h)
+        end
+    end
+    local smallA, smallB = divide({x=0,y=0,w=10,h=50}, "x", 0.1, 8)
+    assert(smallA.w == 1 and smallB.w == 1)
+    local stacked = layout(area, 2, true)
+    assert(stacked[1].w == area.w and stacked[2].y == area.y + stacked[1].h + 8)
+    assert(stacked[2].y + stacked[2].h == area.y + area.h)
+    assert(nextTile({1, 2, 3}, 2) == 3)
+    assert(nextTile({1, 2, 3}, 3) == 1)
+    assert(nextTile({1}, 1) == nil)
+    assert(directionScore(stacked[1], stacked[2], "down") > 0)
+    assert(not directionScore(stacked[1], stacked[2], "up"))
+    local root = {1, {2, 3, axis = "y"}, axis = "x"}
+    local frames = {}
+    treeFrames(root, area, frames)
+    assert(frames[1].h == area.h and frames[2].x == frames[3].x and frames[3].y > frames[2].y)
+    root = mapTiles(root, function(id) if id ~= 2 then return id end end)
+    assert(root[1] == 1 and root[2] == 3)
+    local axis, first = dropRegion({x=0,y=0,w=500,h=500}, {x=250,y=50})
+    assert(axis == "y" and first)
+    assert(not dropRegion({x=0,y=0,w=500,h=500}, {x=250,y=250}))
+    assert(nextTile({1, 2}, 3) == nil)
+    assert(not frameChanged(area, {x = -999, y = 24, w = 1000, h = 701}))
+    assert(frameChanged(three[1], three[2]))
+    assert(inside(three[2], {x = -250, y = 100}, 12))
+    assert(not inside(area, {x = -999, y = 100}, 20))
+    assert(nativeSnapSide(three[1], area) == "left")
+    assert(not nativeSnapSide(three[2], area))
+    local pair = defaultTree({1, 2}, false)
+    assert(resizeTree(pair, 1, area, three[1], {x=area.x,y=area.y,w=650,h=area.h}, 8))
+    local resized = {}
+    treeFrames(pair, area, resized, 8)
+    assert(resized[1].w == 650 and resized[2].x == area.x + 658)
+    assert(frameChanged(area, {x = -1000, y = 24, w = 500, h = 701}))
+end
+
+return {
+    layout = layout,
+    nextTile = nextTile,
+    frameChanged = frameChanged,
+    inside = inside,
+    mapTiles = mapTiles,
+    divide = divide,
+    treeFrames = treeFrames,
+    dropRegion = dropRegion,
+    directionScore = directionScore,
+    nativeSnapSide = nativeSnapSide,
+    defaultTree = defaultTree,
+    resizeTree = resizeTree,
+}

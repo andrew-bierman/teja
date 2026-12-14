@@ -31,7 +31,7 @@ if not hs then
     return
 end
 
-return function(actions, preferences, applyAppearance, helper)
+return function(actions, preferences, applyAppearance, helper, settingsRules, updateRules)
     local bindings = hs.settings.get("tiles.shortcuts") or {}
     local active = {}
     local popup
@@ -141,7 +141,19 @@ return function(actions, preferences, applyAppearance, helper)
                 end},
                 numberItem("Fill opacity", "opacity", 100, "%"),
             }},
-            numberItem("New window grace", "titleDelay", 3000, "ms"),
+            {title = "Window behavior", menu = {
+                {title = "Float manually moved windows", checked = preferences.autoFloatManual,
+                    fn = function() savePreference("autoFloatManual", not preferences.autoFloatManual) end},
+                {title = "Resize adjacent tiles", checked = preferences.resizeNeighbors,
+                    fn = function() savePreference("resizeNeighbors", not preferences.resizeNeighbors) end},
+                {title = "Float windows that cannot fit", checked = preferences.floatOversize,
+                    fn = function() savePreference("floatOversize", not preferences.floatOversize) end},
+                {title = "Retile when displays change", checked = preferences.retileOnDisplayChange,
+                    fn = function() savePreference("retileOnDisplayChange", not preferences.retileOnDisplayChange) end},
+                {title = "Restore layout on reload", checked = preferences.restoreLayouts,
+                    fn = function() savePreference("restoreLayouts", not preferences.restoreLayouts) end},
+                numberItem("New window grace", "titleDelay", 3000, "ms"),
+            }},
         }
     end
 
@@ -153,7 +165,8 @@ return function(actions, preferences, applyAppearance, helper)
                 if app then app:activate() end
                 return
             end
-            local initial = {preferences = {}, shortcuts = {}}
+            local rules, status = settingsRules()
+            local initial = {preferences = {}, shortcuts = {}, rules = rules, focusedStatus = status}
             for key, value in pairs(preferences) do initial.preferences[key] = value end
             for _, action in ipairs(actions) do
                 table.insert(initial.shortcuts, {id = action[1], label = action[2], chord = bindings[action[1]] or action[3]})
@@ -182,6 +195,9 @@ return function(actions, preferences, applyAppearance, helper)
                     hs.alert.show("Invalid Tiles Settings appearance")
                     return
                 end
+                for _, key in ipairs({"autoFloatManual", "resizeNeighbors", "floatOversize", "restoreLayouts", "retileOnDisplayChange"}) do
+                    if type(prefs[key]) ~= "boolean" then hs.alert.show("Invalid Tiles window behavior"); return end
+                end
                 local edited = {}
                 for _, row in ipairs(result.shortcuts) do
                     if type(row) == "table" and type(row.id) == "string" and type(row.chord) == "string" then
@@ -205,6 +221,7 @@ return function(actions, preferences, applyAppearance, helper)
                     if prefs[key] ~= nil and prefs[key] ~= old then preferences[key] = prefs[key] end
                 end
                 hs.settings.set("tiles.preferences", preferences)
+                if type(result.rules) == "table" then updateRules(result.rules, initial.rules) end
                 applyAppearance()
             end)
             if task and task:setInput(hs.json.encode(initial) .. "\n"):start() then return end

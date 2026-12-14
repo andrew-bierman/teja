@@ -1,9 +1,10 @@
 -- Run from this directory with luajit test.lua.
 local events, hotkeys, windows = {}, {}, {}
 local pending, menu, tap, pointer, held, focused
+local stored = {}
 local area = {x = 0, y = 0, w = 1000, h = 700}
 local screen = {id = function() return 1 end, frame = function() return area end, fullFrame = function() return area end}
-local app = {bundleID = function() return "com.mitchellh.ghostty" end, name = function() return "Ghostty" end}
+local app = {bundleID = function() return "com.mitchellh.ghostty" end, name = function() return "Ghostty" end, pid = function() return 100 end}
 
 local function addWindow(id)
     local window = {rect = {x = 0, y = 0, w = 400, h = 300}, writes = 0}
@@ -14,7 +15,10 @@ local function addWindow(id)
     function window:screen() return screen end
     function window:frame() return self.rect end
     function window:focus() focused = self end
-    function window:setFrame(rect) self.rect, self.writes = rect, self.writes + 1 end
+    function window:setFrame(rect)
+        self.rect = {x=rect.x,y=rect.y,w=math.max(rect.w, self.minWidth or 0),h=rect.h}
+        self.writes = self.writes + 1
+    end
     table.insert(windows, window)
     return window
 end
@@ -36,7 +40,9 @@ hs = {
         windowMoved = "moved", windowDestroyed = "closed"}, focusedWindow = function() return focused end},
     mouse = {absolutePosition = function() return pointer end},
     spaces = {activeSpaceOnScreen = function() return 12 end},
-    settings = {get = function() end},
+    processInfo = {processID = 1001},
+    settings = {get = function(k) return stored[k] end, set = function(k,v) stored[k]=v end,
+        clear = function(k) stored[k]=nil end},
     application = {frontmostApplication = function() return app end},
     timer = {absoluteTime = function() return 1000000000 end,
         doAfter = function(_, fn) pending = fn return {stop = function() end} end},
@@ -103,4 +109,32 @@ events.changed()
 pending()
 assert(b.rect == floating and a.rect.w == 1200, "explicit float was moved")
 assert(menu()[5].title == "Retile this Desktop")
-print("Split, release, close, display resize, directional swap, native snap reservation, and float checks passed")
+hotkeys["ctrl+alt+shift+f"]()
+pending()
+pointer = {x = 750, y = 250}
+b.rect = {x = b.rect.x, y = b.rect.y, w = 760, h = b.rect.h}
+events.moved(b)
+assert(b.rect.w == 760 and a.rect.x == 768, "resizing a shared edge must resize the neighbor")
+hs.shutdownCallback()
+hs.shutdownCallback = nil
+dofile("./init.lua")
+pending()
+assert(b.rect.w == 760 and a.rect.x == 768, "resize ratio must survive reload")
+
+windows[2] = nil
+events.changed()
+pending()
+assert(a.rect.w == 1200)
+windows[2] = b
+events.changed()
+pending()
+assert(b.rect.w == 760 and a.rect.x == 768, "temporarily hidden window should keep its split")
+
+a.minWidth = 600
+a.rect = {x=a.rect.x,y=a.rect.y,w=600,h=a.rect.h}
+menu()[5].fn()
+pending()
+assert(b.rect.w == 1200, "remaining tile should expand when the other app will not fit")
+focused = a
+assert(menu()[8].title:find("minimum size", 1, true))
+print("Split, release, close, display resize, directional swap, native snap reservation, resize, reload, and minimum-size checks passed")

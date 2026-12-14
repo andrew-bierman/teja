@@ -1,0 +1,32 @@
+# Tiles
+
+Tiles is an opt-in macOS tiler that uses Hammerspoon for window control and a SwiftUI window for preferences. Open **Tiles → Settings** to manage shortcuts, layouts, snap behavior, and float rules.
+
+## Use Tiles
+
+- Drag into the center of another tile to swap. Drop near an edge of that tile to split it.
+- Drag a shared boundary to resize both tiles when **Resize adjacent tiles** is enabled.
+- Snap a window to the left or right screen edge with macOS. With **Retile around macOS snaps** enabled, the rest of the grid uses the available space.
+- Use **Float or tile focused window** for an exception, and **Retile this Desktop** to reclaim manually positioned windows. The menu shows why the focused window is floating.
+- If an app cannot fit in its tile, Tiles can float it and reflow the rest. Turn this behavior off in Layout settings if an app adjusts its size in a way you prefer.
+
+App participation, title excerpts, and popup dimensions are editable under **Float Rules**. The default opt-in apps are Terminal, Ghostty, and Chrome. Chrome’s default rules exclude Google Meet and Zoom Meeting titles.
+
+## Development
+
+The settings helper builds with the installed macOS Swift toolchain.
+
+```sh
+sh build-settings.sh
+luajit init.lua
+luajit rules.lua
+luajit session.lua
+luajit settings.lua
+luajit test.lua
+```
+
+Hammerspoon needs Accessibility permission and a one-time `dofile("/path/to/tiles/init.lua")` in its startup config. Once loaded, use the Tiles menu for day-to-day controls. The SwiftUI helper runs when Settings is open. The quick settings menu works without a built helper.
+
+`layout.lua` computes layouts and edits split trees. `rules.lua` classifies windows. `session.lua` snapshots layout state for a Hammerspoon config reload. `runtime.lua` owns window observation and placement. `settings.lua` validates and saves preferences shared with the SwiftUI helper.
+
+Layout restoration covers reloads in the same Hammerspoon process. Window IDs are session-local.
