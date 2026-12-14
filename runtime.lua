@@ -8,7 +8,7 @@ if not hs then return end
 local apps = {
     ["com.apple.Terminal"] = {},
     ["com.mitchellh.ghostty"] = {},
-    ["com.google.Chrome"] = {"Google Meet", "Zoom Meeting"},
+    ["com.google.Chrome"] = {"Google Meet", "Meet - ", "Zoom Meeting", "Microsoft Teams -", "DevTools"},
 }
 
 local filter = hs.window.filter.new()
@@ -459,16 +459,17 @@ local function finishMove(window, point)
     if paused or not eligible(window) then return end
     local id, screen = window:id(), window:screen()
     local last = placed[id]
-    if protected(id) or not screen or not last then return end
+    if not screen or not last then return end
     local frame = window:frame()
-    if not Layout.frameChanged(last.frame, frame) then return end
+    local full = screen:fullFrame()
+    local edge = point and (not Layout.inside(full, point, 20)
+        or not Layout.inside(screen:frame(), point, 20))
+    if not edge and not Layout.frameChanged(last.frame, frame) then return end
     local oldSide = snappedSides[id]
     local other = dropTarget(window, point)
     local resized = math.abs(frame.w - last.frame.w) > 2 or math.abs(frame.h - last.frame.h) > 2
     -- A half-screen resize can settle after the pointer has left the snap zone.
     local side
-    local full = screen:fullFrame()
-    local edge = point and not Layout.inside(full, point, 20)
     local sameOuterEdge = math.abs(frame.x - last.frame.x) <= 3
         or math.abs(frame.x + frame.w - last.frame.x - last.frame.w) <= 3
     if (resized or not other) and (edge or not resized or not sameOuterEdge or math.abs(frame.h - last.frame.h) > 3) then
@@ -476,11 +477,18 @@ local function finishMove(window, point)
     end
     snappedSides[id] = side
     if side then
-        floated[id] = "manual"
+        floated[id] = floated[id] or "manual"
         remember(window, screen)
         diagnose(("Accepted macOS %s snap at (%d, %d), %dx%d"):format(side,
             math.floor(frame.x), math.floor(frame.y), math.floor(frame.w), math.floor(frame.h)), window)
         if preferences.retileNativeSnap then reflow() end
+        return
+    end
+    if protected(id) then
+        if oldSide then
+            remember(window, screen)
+            if preferences.retileNativeSnap then reflow() end
+        end
         return
     end
     local display = rendered[screen:id()]
@@ -524,11 +532,11 @@ filter:subscribe(events.windowMoved, function(window)
     if paused or not eligible(window) then return end
     if hs.eventtap.checkMouseButtons().left then
         local id = window:id()
-        if not protected(id) and manuallyPlaced(window, window:screen()) then heldWindow = window end
+        if placed[id] and manuallyPlaced(window, window:screen()) then heldWindow = window end
         return
     end
     if settlingSnap == window:id() then return end
-    if not order[window:id()] then
+    if not placed[window:id()] then
         diagnoseStatus(window, "Move event before first placement; retrying")
         schedule()
     else
@@ -561,7 +569,7 @@ local previewTap = hs.eventtap.new({mouseEvents.leftMouseDragged, mouseEvents.le
         heldWindow = nil
         if window or queuedReflow then
             local screen = window and window:screen()
-            local edge = screen and not Layout.inside(screen:fullFrame(), point, 20)
+            local edge = screen and not Layout.inside(screen:frame(), point, 20)
             if edge then
                 settlingSnap = window:id()
                 diagnose("Waiting for macOS screen-edge placement", window)
@@ -587,7 +595,7 @@ local previewTap = hs.eventtap.new({mouseEvents.leftMouseDragged, mouseEvents.le
     local point = event:location()
     local window = hs.window.focusedWindow()
     local screen = window and window:screen()
-    if window and eligible(window) and order[window:id()] and not protected(window:id()) then heldWindow = window end
+    if window and eligible(window) and placed[window:id()] then heldWindow = window end
     if not preferences.preview then return false end
     if screen and not Layout.inside(screen:fullFrame(), point, 20) then
         hidePreview()
@@ -786,7 +794,8 @@ end
 
 local function settingsRules()
     local names = {["com.apple.Terminal"] = "Terminal", ["com.mitchellh.ghostty"] = "Ghostty",
-        ["com.google.Chrome"] = "Google Chrome"}
+        ["com.google.Chrome"] = "Google Chrome", ["com.microsoft.teams2"] = "Microsoft Teams",
+        ["us.zoom.xos"] = "Zoom", ["com.granola.app"] = "Granola", ["com.electron.wispr-flow"] = "Wispr Flow"}
     for _, map in ipairs({appOverrides, titleOverrides, popupSizes}) do
         for id in pairs(map) do names[id] = names[id] or id end
     end

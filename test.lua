@@ -134,6 +134,10 @@ local floating = b.rect
 events.changed()
 pending()
 assert(b.rect == floating and a.rect.w == 1200, "explicit float was moved")
+pointer = {x=1199,y=300}
+b.rect = {x=600,y=0,w=600,h=700}
+events.moved(b)
+assert(b.rect.x == 600 and a.rect.w == 592, "an explicitly floated native snap must reserve its space")
 assert(menu()[5].title == "Retile this Desktop")
 hotkeys["ctrl+alt+shift+f"]()
 pending()
