@@ -15,7 +15,8 @@ local function addWindow(id)
     function window:screen() return screen end
     function window:frame() return self.rect end
     function window:focus() focused = self end
-    function window:setFrame(rect)
+    function window:setFrame(rect, duration)
+        self.duration = duration
         self.rect = {x=rect.x,y=rect.y,w=math.max(rect.w, self.minWidth or 0),h=rect.h}
         self.writes = self.writes + 1
     end
@@ -90,10 +91,11 @@ events.changed()
 pending()
 assert(a.rect.w == 596 and b.rect.x == 604)
 
-hotkeys["ctrl+alt+right"]()
+hotkeys["alt+right"]()
 assert(focused == b)
-hotkeys["ctrl+alt+shift+left"]()
+hotkeys["alt+shift+left"]()
 assert(b.rect.x == 0 and a.rect.x == 604)
+assert(a.duration == 0 and b.duration == 0, "motion is off by default")
 -- macOS posts the final frame after the pointer has moved away from the edge.
 pointer = {x = 820, y = 300}
 local nativeFrame = {x = 600, y = 0, w = 600, h = 700}
@@ -163,4 +165,20 @@ pending()
 assert(b.rect.w == 1200, "remaining tile should expand when the app is larger than the display")
 focused = a
 assert(menu()[8].title:find("minimum size", 1, true))
+-- Position-only movement can animate while changes in size stay immediate.
+stored["tiles.preferences"] = {animationMs=160}
+stored["tiles.shortcuts"] = {focus_right="ctrl+alt+right", focus_up="cmd+alt+k"}
+hs.shutdownCallback = nil
+dofile("./init.lua")
+pending()
+a.minWidth = nil
+menu()[5].fn()
+pending()
+local quick = menu()[2].menu
+assert(quick[2].menu[5].title:find("160",1,true))
+assert(stored["tiles.shortcuts"].focus_right == "alt+right")
+assert(stored["tiles.shortcuts"].focus_up == "alt+cmd+k")
+focused = a.rect.x < b.rect.x and a or b
+hotkeys["alt+shift+right"]()
+assert(a.duration == 0.16 and b.duration == 0.16, "same-size swaps should use the configured animation")
 print("Split, release, close, display resize, directional swap, native snap reservation, resize, reload, and minimum-size checks passed")

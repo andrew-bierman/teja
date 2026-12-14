@@ -66,7 +66,24 @@ return function(actions, preferences, applyAppearance, helper, settingsRules, up
         for index, action in ipairs(actions) do values[action[1]] = parsed[index][3] end
     end
 
-    if bindAll(bindings) then
+    local migrated, changed = {}, false
+    for id, value in pairs(bindings) do migrated[id] = value end
+    for _, action in ipairs(actions) do
+        if action[5] and bindings[action[1]] == action[5] then
+            migrated[action[1]], changed = action[3], true
+        end
+    end
+    local migratedOK = false
+    if changed then
+        local err = bindAll(migrated, true)
+        if err then
+            hs.alert.show("Kept existing shortcuts: " .. err)
+        else
+            bindings, migratedOK = migrated, true
+            hs.settings.set("tiles.shortcuts", bindings)
+        end
+    end
+    if not migratedOK and bindAll(bindings) then
         bindings = {}
         bindAll(bindings)
     end
@@ -125,6 +142,7 @@ return function(actions, preferences, applyAppearance, helper, settingsRules, up
                     fn = function() savePreference("stacked", true) end},
                 numberItem("Tile gap", "gap", 64, "pt"),
                 numberItem("Screen padding", "padding", 100, "pt"),
+                numberItem("Move animation duration", "animationMs", 280, "ms"),
                 {title = "Retile around macOS snaps", checked = preferences.retileNativeSnap,
                     fn = function() savePreference("retileNativeSnap", not preferences.retileNativeSnap) end},
             }},
@@ -184,7 +202,7 @@ return function(actions, preferences, applyAppearance, helper, settingsRules, up
                     return
                 end
                 local prefs = result.preferences
-                for key, maximum in pairs({gap = 64, padding = 100, opacity = 100, titleDelay = 3000}) do
+                for key, maximum in pairs({gap = 64, padding = 100, opacity = 100, titleDelay = 3000, animationMs = 280}) do
                     local value = prefs[key]
                     if type(value) ~= "number" or value < 0 or value > maximum or value ~= math.floor(value) then
                         hs.alert.show("Invalid Tiles Settings value")

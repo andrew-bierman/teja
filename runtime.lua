@@ -36,7 +36,7 @@ local function desktopKey(screen)
     if space then return screen:id() .. ":" .. space end
 end
 local preferences = {gap = 8, padding = 0, stacked = false, color = "#59b8ff", opacity = 20, preview = true, titleDelay = 650, retileNativeSnap = true, autoFloatManual = false, resizeNeighbors = true,
-    fitOversize = true, floatOversize = true, restoreLayouts = true, retileOnDisplayChange = true, diagnostics = false}
+    fitOversize = true, floatOversize = true, restoreLayouts = true, retileOnDisplayChange = true, diagnostics = false, animationMs = 0}
 for key, value in pairs(hs.settings.get("tiles.preferences") or {}) do preferences[key] = value end
 local paused, pending, stacked = false, nil, preferences.stacked
 local heldWindow, queuedReflow, settlingSnap
@@ -166,6 +166,13 @@ local function remember(window, screen)
     local app = window:application()
     placed[window:id()] = {screen = screen:id(), area = screen:frame(), frame = window:frame(),
         owner = app and app:pid()}
+end
+
+local function placementDuration(before, after)
+    if math.abs(before.w - after.w) <= 2 and math.abs(before.h - after.h) <= 2 then
+        return preferences.animationMs / 1000
+    end
+    return 0
 end
 
 local function swapOrder(first, second, screen)
@@ -298,7 +305,7 @@ local function reflow()
                 local frame = frames[index]
                 if frame and frame.h > 0 and frame.w > 0 then
                     local before = window:frame()
-                    if Layout.frameChanged(before, frame) then window:setFrame(frame, 0) end
+                    if Layout.frameChanged(before, frame) then window:setFrame(frame, placementDuration(before, frame)) end
                     local actual = window:frame()
                     local tooWide, tooTall = actual.w > frame.w + 8, actual.h > frame.h + 8
                     if tooWide or tooTall then
@@ -386,8 +393,9 @@ end)
 local function exchangeFrames(window, other, original, screen)
     floated[window:id()], floated[other:id()] = "manual", "manual"
     snappedSides[window:id()], snappedSides[other:id()] = nil, nil
-    window:setFrame(other:frame(), 0)
-    other:setFrame(original, 0)
+    local target = other:frame()
+    window:setFrame(target, placementDuration(window:frame(), target))
+    other:setFrame(original, placementDuration(target, original))
     remember(window, screen)
     remember(other, screen)
 end
@@ -751,10 +759,10 @@ local actions = {
     {"split", "Toggle default split direction", "ctrl+alt+shift+d", toggleSplit},
 }
 for _, direction in ipairs({"left", "right", "up", "down"}) do
-    table.insert(actions, {"focus_" .. direction, "Focus " .. direction, "ctrl+alt+" .. direction,
-        function() directional(direction, false) end})
-    table.insert(actions, {"swap_" .. direction, "Swap " .. direction, "ctrl+alt+shift+" .. direction,
-        function() directional(direction, true) end})
+    table.insert(actions, {"focus_" .. direction, "Focus " .. direction, "alt+" .. direction,
+        function() directional(direction, false) end, "ctrl+alt+" .. direction})
+    table.insert(actions, {"swap_" .. direction, "Swap " .. direction, "alt+shift+" .. direction,
+        function() directional(direction, true) end, "ctrl+alt+shift+" .. direction})
 end
 
 local function applyAppearance()

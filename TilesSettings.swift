@@ -4,6 +4,7 @@ import SwiftUI
 struct Preferences: Codable {
     var gap: Int
     var padding: Int
+    var animationMs: Int
     var stacked: Bool
     var color: String
     var opacity: Int
@@ -123,6 +124,10 @@ struct SettingsView: View {
                 Toggle("Resize adjacent tiles", isOn: $draft.preferences.resizeNeighbors)
                 Toggle("Retile when displays change", isOn: $draft.preferences.retileOnDisplayChange)
                 Toggle("Restore layout on reload", isOn: $draft.preferences.restoreLayouts)
+            }
+            Section("Motion") {
+                Stepper(draft.preferences.animationMs == 0 ? "Move animation: Off" : "Move animation: \(draft.preferences.animationMs) ms",
+                        value: $draft.preferences.animationMs, in: 0...280, step: 40)
             }
             Section("Drag preview") {
                 Toggle("Show preview", isOn: $draft.preferences.preview)
