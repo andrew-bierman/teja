@@ -845,7 +845,15 @@ openSettings, settingsItems = dofile(folder .. "settings.lua")(actions, preferen
     if not paused then reflow() end
 end, folder .. ".build/Tiles Settings.app/Contents/MacOS/TilesSettings", settingsRules, updateRules)
 applyAppearance()
-if hs.urlevent then hs.urlevent.bind("tiles-settings", openSettings) end
+if hs.urlevent then
+    local commandActions = {}
+    for _, action in ipairs(actions) do commandActions[action[1]] = action[4] end
+    hs.urlevent.bind("tiles-settings", openSettings)
+    hs.urlevent.bind("tiles-action", function(_, params)
+        local action = params and commandActions[params.action]
+        if action then action() end
+    end)
+end
 if menu then
     menu:setTitle(paused and "Tiles (paused)" or "Tiles")
     menu:setMenu(function()

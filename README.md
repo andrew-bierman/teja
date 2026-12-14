@@ -16,6 +16,16 @@ Default directional shortcuts are Option–Arrow to focus and Option–Shift–A
 
 App participation, title excerpts, and popup dimensions are editable under **Float Rules**. The default opt-in apps are Terminal, Ghostty, and Chrome. Chrome’s default rules exclude Google Meet and Zoom Meeting titles.
 
+## CLI and Tinycast
+
+Run `bin/tiles --help` for actions. In Tinycast, create a custom command with a full path, for example:
+
+```sh
+"$HOME/Code/hammerspoon-tiling-poc/bin/tiles" focus left
+```
+
+Give that command a global shortcut in Tinycast. If you want Tinycast to own an existing Tiles binding, clear that binding in **Tiles → Settings → Shortcuts** before recording it in Tinycast. Tiles must be running. The CLI dispatches a window action and does not wait for the window to move.
+
 ## Development
 
 The settings helper builds with the installed macOS Swift toolchain.

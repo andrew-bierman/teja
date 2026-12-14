@@ -1,0 +1,30 @@
+#!/bin/sh
+
+usage() {
+    printf '%s\n' \
+        'Usage: tiles focus {left|right|up|down}' \
+        '       tiles swap [left|right|up|down]' \
+        '       tiles {float|retile|toggle-pause|split|settings}'
+}
+
+case "${1-}:${2-}:$#" in
+    focus:left:2|focus:right:2|focus:up:2|focus:down:2|swap:left:2|swap:right:2|swap:up:2|swap:down:2)
+        action="${1}_${2}"
+        ;;
+    swap::1|float::1|retile::1|split::1|settings::1)
+        action="$1"
+        ;;
+    toggle-pause::1)
+        action=pause
+        ;;
+    help::1|--help::1|-h::1|::0)
+        usage
+        exit 0
+        ;;
+    *)
+        usage >&2
+        exit 2
+        ;;
+esac
+
+exec /usr/bin/open -g "hammerspoon://tiles-action?action=$action"

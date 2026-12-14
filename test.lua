@@ -1,5 +1,5 @@
 -- Run from this directory with luajit test.lua.
-local events, hotkeys, windows = {}, {}, {}
+local events, hotkeys, windows, urlEvents = {}, {}, {}, {}
 local pending, menu, tap, pointer, held, focused
 local stored = {}
 local area = {x = 0, y = 0, w = 1000, h = 700}
@@ -42,6 +42,7 @@ hs = {
     mouse = {absolutePosition = function() return pointer end},
     spaces = {activeSpaceOnScreen = function() return 12 end},
     processInfo = {processID = 1001},
+    urlevent = {bind = function(name, callback) urlEvents[name] = callback end},
     settings = {get = function(k) return stored[k] end, set = function(k,v) stored[k]=v end,
         clear = function(k) stored[k]=nil end},
     application = {frontmostApplication = function() return app end},
@@ -91,7 +92,9 @@ events.changed()
 pending()
 assert(a.rect.w == 596 and b.rect.x == 604)
 
-hotkeys["alt+right"]()
+urlEvents["tiles-action"]("tiles-action", {action="focus_right"})
+assert(focused == b)
+urlEvents["tiles-action"]("tiles-action", {action="unknown"})
 assert(focused == b)
 hotkeys["alt+shift+left"]()
 assert(b.rect.x == 0 and a.rect.x == 604)
