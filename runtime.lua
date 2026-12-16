@@ -4,6 +4,15 @@ local Rules = dofile(folder .. "rules.lua")
 local Session = dofile(folder .. "session.lua")
 if not hs then return end
 
+-- Carry settings saved before the rename from Tiles to Teja.
+for _, name in ipairs({"preferences", "shortcuts", "session", "appOverrides", "titleOverrides", "popupSizes"}) do
+    local legacy = hs.settings.get("tiles." .. name)
+    if legacy ~= nil then
+        if hs.settings.get("teja." .. name) == nil then hs.settings.set("teja." .. name, legacy) end
+        hs.settings.clear("tiles." .. name)
+    end
+end
+
 -- Keys are opted-in bundle IDs. Values are case-insensitive title fragments to skip.
 local apps = {
     ["com.apple.Terminal"] = {},
@@ -17,7 +26,7 @@ if accessibility then accessibility:setTimeout(1) end
 local floated, previous, order, placed = {}, {}, {}, {}
 local nextOrder = 0
 local trees, rendered = {}, {}
-local appOverrides = hs.settings.get("tiles.appOverrides") or {}
+local appOverrides = hs.settings.get("teja.appOverrides") or {}
 -- The window filter otherwise registers every running app and scans it over Accessibility.
 local guiApp = hs.window.filter.isGuiApp
 if guiApp then
@@ -32,8 +41,8 @@ if guiApp then
 end
 local filter = hs.window.filter.new()
     :setOverrideFilter({currentSpace = true, visible = true, fullscreen = false})
-local titleOverrides = hs.settings.get("tiles.titleOverrides") or {}
-local popupSizes = hs.settings.get("tiles.popupSizes") or {}
+local titleOverrides = hs.settings.get("teja.titleOverrides") or {}
+local popupSizes = hs.settings.get("teja.popupSizes") or {}
 local firstSeen, openingSizes, snappedSides, minimumSizes = {}, {}, {}, {}
 local admissionTimer
 
@@ -43,7 +52,7 @@ end
 
 local function saveTitleRules(bundle, rules)
     titleOverrides[bundle] = rules
-    hs.settings.set("tiles.titleOverrides", titleOverrides)
+    hs.settings.set("teja.titleOverrides", titleOverrides)
 end
 
 local function desktopKey(screen)
@@ -52,15 +61,15 @@ local function desktopKey(screen)
 end
 local preferences = {gap = 8, padding = 0, stacked = false, color = "#59b8ff", opacity = 20, preview = true, titleDelay = 650, retileNativeSnap = true, autoFloatManual = false, resizeNeighbors = true,
     fitOversize = true, floatOversize = true, restoreLayouts = true, retileOnDisplayChange = true, diagnostics = false, animationMs = 0}
-for key, value in pairs(hs.settings.get("tiles.preferences") or {}) do preferences[key] = value end
+for key, value in pairs(hs.settings.get("teja.preferences") or {}) do preferences[key] = value end
 local paused, pending, stacked = false, nil, preferences.stacked
 local heldWindow, queuedReflow, settlingSnap
 local lastPointerDrag, placementTimer = 0, nil
 local trace, tracedStatus = {}, {}
 
 local pid = hs.processInfo and hs.processInfo.processID
-local restored = preferences.restoreLayouts and Session.restore(hs.settings.get("tiles.session"), pid)
-if pid then hs.settings.clear("tiles.session") end
+local restored = preferences.restoreLayouts and Session.restore(hs.settings.get("teja.session"), pid)
+if pid then hs.settings.clear("teja.session") end
 if restored then
     trees, nextOrder, paused = restored.trees, restored.nextOrder, restored.paused
     for _, saved in ipairs(restored.windows) do
@@ -76,9 +85,9 @@ hs.shutdownCallback = function()
     if displayWatcher then displayWatcher:stop() end
     if pid then
         if preferences.restoreLayouts then
-            hs.settings.set("tiles.session", Session.capture(pid, trees, placed, order, floated, snappedSides, nextOrder, paused))
+            hs.settings.set("teja.session", Session.capture(pid, trees, placed, order, floated, snappedSides, nextOrder, paused))
         else
-            hs.settings.clear("tiles.session")
+            hs.settings.clear("teja.session")
         end
     end
     if previousShutdown then previousShutdown() end
@@ -130,7 +139,7 @@ local function diagnose(message, window)
         message = ("%s #%s: %s"):format(app and app:name() or "Window", tostring(window:id()), message)
     end
     local entry = os.date("%H:%M:%S") .. " " .. message
-    print("Tiles: " .. entry)
+    print("Teja: " .. entry)
     table.insert(trace, entry)
     if #trace > 80 then table.remove(trace, 1) end
 end
@@ -693,7 +702,7 @@ local function toggleSplit()
     if paused then return end
     stacked = not stacked
     preferences.stacked = stacked
-    hs.settings.set("tiles.preferences", preferences)
+    hs.settings.set("teja.preferences", preferences)
     trees = {}
     previous = {}
     reflow()
@@ -780,7 +789,7 @@ local function setPaused(value)
     else
         previewTap:start()
     end
-    if menu then menu:setTooltip(paused and "Tiles (paused)" or "Tiles") end
+    if menu then menu:setTooltip(paused and "Teja (paused)" or "Teja") end
     if pending then pending:stop(); pending = nil end
     hs.alert.show(paused and "Tiling paused" or "Tiling resumed")
     if not paused then
@@ -859,7 +868,7 @@ local function settingsRules()
     end
     for _, app in ipairs(hs.application.runningApplications()) do
         local id = app:kind() == 1 and app:bundleID()
-        if id and id ~= "org.hammerspoon.Hammerspoon" and id ~= "local.tiles.settings" then names[id] = app:name() end
+        if id and id ~= "org.hammerspoon.Hammerspoon" and id ~= "local.teja.settings" then names[id] = app:name() end
     end
     local rows = {}
     for id, name in pairs(names) do
@@ -898,9 +907,9 @@ local function updateRules(rows, initial)
             end
         end
     end
-    hs.settings.set("tiles.appOverrides", appOverrides)
-    hs.settings.set("tiles.titleOverrides", titleOverrides)
-    hs.settings.set("tiles.popupSizes", popupSizes)
+    hs.settings.set("teja.appOverrides", appOverrides)
+    hs.settings.set("teja.titleOverrides", titleOverrides)
+    hs.settings.set("teja.popupSizes", popupSizes)
     -- Apps register with the window filter at load, so a newly tiled app needs a reload.
     if newlyTiled then hs.timer.doAfter(0, hs.reload) end
 end
@@ -917,13 +926,13 @@ openSettings, settingsItems = dofile(folder .. "settings.lua")(actions, preferen
     end
     previous = {}
     if not paused then reflow() end
-end, folder .. ".build/Tiles Settings.app/Contents/MacOS/TilesSettings", settingsRules, updateRules)
+end, folder .. ".build/Teja Settings.app/Contents/MacOS/TejaSettings", settingsRules, updateRules)
 applyAppearance()
 if hs.urlevent then
     local commandActions = {pause_on = function() setPaused(true) end, resume = function() setPaused(false) end}
     for _, action in ipairs(actions) do commandActions[action[1]] = action[4] end
-    hs.urlevent.bind("tiles-settings", openSettings)
-    hs.urlevent.bind("tiles-action", function(_, params)
+    hs.urlevent.bind("teja-settings", openSettings)
+    hs.urlevent.bind("teja-action", function(_, params)
         local action = params and commandActions[params.action]
         if action then action() end
     end)
@@ -947,7 +956,7 @@ if menu then
 .4....3.E.....D.
 ................
 ]])
-    menu:setTooltip(paused and "Tiles (paused)" or "Tiles")
+    menu:setTooltip(paused and "Teja (paused)" or "Teja")
     menu:setMenu(function()
         local app = hs.application.frontmostApplication()
         local bundle = app and app:bundleID()
@@ -970,13 +979,13 @@ if menu then
                 {title = "Log window decisions", checked = preferences.diagnostics, fn = function()
                     preferences.diagnostics = not preferences.diagnostics
                     tracedStatus = {}
-                    hs.settings.set("tiles.preferences", preferences)
+                    hs.settings.set("teja.preferences", preferences)
                     if preferences.diagnostics and not paused then reflow() end
                 end},
-                {title = "Copy Tiles diagnostics", fn = function()
+                {title = "Copy Teja diagnostics", fn = function()
                     local snapshot = visibleDiagnostics()
-                    hs.pasteboard.setContents("Visible windows\n" .. snapshot .. "\n\nRecent Tiles events\n" .. table.concat(trace, "\n"))
-                    hs.alert.show("Tiles diagnostics copied")
+                    hs.pasteboard.setContents("Visible windows\n" .. snapshot .. "\n\nRecent Teja events\n" .. table.concat(trace, "\n"))
+                    hs.alert.show("Teja diagnostics copied")
                 end},
             }},
             {title = "Default split", menu = {
@@ -1029,7 +1038,7 @@ if menu then
                         hs.alert.show("Enter a size like 520 x 400")
                         return
                     end
-                    hs.settings.set("tiles.popupSizes", popupSizes)
+                    hs.settings.set("teja.popupSizes", popupSizes)
                     if not paused then reflow() end
                 end,
             })
@@ -1037,7 +1046,7 @@ if menu then
                 title = (optedIn and "Always float " or "Tile ") .. app:name(),
                 fn = function()
                     appOverrides[bundle] = not optedIn
-                    hs.settings.set("tiles.appOverrides", appOverrides)
+                    hs.settings.set("teja.appOverrides", appOverrides)
                     if not optedIn then hs.timer.doAfter(0, hs.reload) return end
                     if not paused then reflow() end
                 end,

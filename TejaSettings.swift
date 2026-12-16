@@ -43,7 +43,7 @@ struct Settings: Codable {
 }
 
 @main
-struct TilesSettings: App {
+struct TejaSettings: App {
     @NSApplicationDelegateAdaptor(SettingsDelegate.self) private var delegate
     private let initial: Settings
 
@@ -61,7 +61,7 @@ struct TilesSettings: App {
     }
 
     var body: some Scene {
-        Window("Tiles Settings", id: "tiles-settings") {
+        Window("Teja Settings", id: "teja-settings") {
             SettingsView(initial: initial)
                 .frame(minWidth: 460, minHeight: 370)
         }

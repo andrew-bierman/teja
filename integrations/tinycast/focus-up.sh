@@ -1,7 +1,7 @@
 #!/bin/sh
 # @raycast.schemaVersion 1
-# @raycast.title Tiles Focus Up
+# @raycast.title Teja Focus Up
 # @raycast.mode silent
 # @raycast.needsConfirmation false
 
-exec /usr/bin/open -g 'hammerspoon://tiles-action?action=focus_up'
+exec /usr/bin/open -g 'hammerspoon://teja-action?action=focus_up'

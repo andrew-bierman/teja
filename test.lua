@@ -79,10 +79,13 @@ hs.application.get = function(name)
 end
 local a, b, c = addWindow(1), addWindow(2), addWindow(3)
 focused = a
+stored["tiles.titleOverrides"] = {legacy = {"Kept"}}
 dofile("./init.lua")
 pending()
 assert(a.rect.x == 0 and b.rect.x == 504 and c.rect.y == 354)
 -- Only tiled apps register with the window filter, so other apps are never scanned.
+assert(stored["teja.titleOverrides"].legacy[1] == "Kept" and stored["tiles.titleOverrides"] == nil,
+    "settings saved under the old name must carry over")
 assert(hs.window.filter.isGuiApp("Ghostty") and not hs.window.filter.isGuiApp("Slack"))
 assert(not hs.window.filter.isGuiApp("loginwindow") and hs.window.filter.isGuiApp("Unknown"))
 
@@ -110,14 +113,14 @@ events.changed()
 pending()
 assert(a.rect.w == 596 and b.rect.x == 604)
 
-urlEvents["tiles-action"]("tiles-action", {action="focus_right"})
+urlEvents["teja-action"]("teja-action", {action="focus_right"})
 assert(focused == b)
-urlEvents["tiles-action"]("tiles-action", {action="pause_on"})
-urlEvents["tiles-action"]("tiles-action", {action="pause_on"})
+urlEvents["teja-action"]("teja-action", {action="pause_on"})
+urlEvents["teja-action"]("teja-action", {action="pause_on"})
 menuItem(menu(), "Resume tiling")
-urlEvents["tiles-action"]("tiles-action", {action="resume"})
+urlEvents["teja-action"]("teja-action", {action="resume"})
 menuItem(menu(), "Pause tiling")
-urlEvents["tiles-action"]("tiles-action", {action="unknown"})
+urlEvents["teja-action"]("teja-action", {action="unknown"})
 assert(focused == b)
 hotkeys["alt+shift+left"]()
 assert(b.rect.x == 0 and a.rect.x == 604)
@@ -139,7 +142,7 @@ pointer = {x=1199,y=698}
 tap({getType=function() return 1 end,location=function() return pointer end})
 b.rect = {x=600,y=350,w=600,h=350}
 events.moved(b)
-assert(a.rect == oldA, "Tiles moved the other window before macOS finished snapping")
+assert(a.rect == oldA, "Teja moved the other window before macOS finished snapping")
 pending()
 assert(b.rect.x == 600 and b.rect.y == 350 and b.rect.w == 600 and b.rect.h == 350)
 assert(a.rect.x+a.rect.w <= 600 or a.rect.y+a.rect.h <= 350, "remaining tile overlaps native quarter")
@@ -197,8 +200,8 @@ local diagnostics = menuItem(menuItem(menu(), "More").menu, "Diagnostics").menu
 menuItem(diagnostics, "Show focused window status").fn()
 assert(alert:find("minimum size", 1, true))
 -- Position-only movement can animate while changes in size stay immediate.
-stored["tiles.preferences"] = {animationMs=160}
-stored["tiles.shortcuts"] = {focus_right="ctrl+alt+right", focus_up="cmd+alt+k"}
+stored["teja.preferences"] = {animationMs=160}
+stored["teja.shortcuts"] = {focus_right="ctrl+alt+right", focus_up="cmd+alt+k"}
 hs.shutdownCallback = nil
 dofile("./init.lua")
 pending()
@@ -207,8 +210,8 @@ menuItem(menu(), "Retile this Desktop").fn()
 pending()
 local quick = menuItem(menuItem(menu(), "More").menu, "Quick settings").menu
 assert(quick[2].menu[5].title:find("160",1,true))
-assert(stored["tiles.shortcuts"].focus_right == "alt+right")
-assert(stored["tiles.shortcuts"].focus_up == "alt+cmd+k")
+assert(stored["teja.shortcuts"].focus_right == "alt+right")
+assert(stored["teja.shortcuts"].focus_up == "alt+cmd+k")
 focused = a.rect.x < b.rect.x and a or b
 hotkeys["alt+shift+right"]()
 assert(a.duration == 0.16 and b.duration == 0.16, "same-size swaps should use the configured animation")

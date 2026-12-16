@@ -32,7 +32,7 @@ if not hs then
 end
 
 return function(actions, preferences, applyAppearance, helper, settingsRules, updateRules)
-    local bindings = hs.settings.get("tiles.shortcuts") or {}
+    local bindings = hs.settings.get("teja.shortcuts") or {}
     local active = {}
     local popup
 
@@ -80,7 +80,7 @@ return function(actions, preferences, applyAppearance, helper, settingsRules, up
             hs.alert.show("Kept existing shortcuts: " .. err)
         else
             bindings, migratedOK = migrated, true
-            hs.settings.set("tiles.shortcuts", bindings)
+            hs.settings.set("teja.shortcuts", bindings)
         end
     end
     if not migratedOK and bindAll(bindings) then
@@ -90,7 +90,7 @@ return function(actions, preferences, applyAppearance, helper, settingsRules, up
 
     local function savePreference(key, value)
         preferences[key] = value
-        hs.settings.set("tiles.preferences", preferences)
+        hs.settings.set("teja.preferences", preferences)
         applyAppearance()
     end
 
@@ -129,7 +129,7 @@ return function(actions, preferences, applyAppearance, helper, settingsRules, up
                     local err = bindAll(updated, true)
                     if err then hs.alert.show(err); return end
                     bindings = updated
-                    hs.settings.set("tiles.shortcuts", bindings)
+                    hs.settings.set("teja.shortcuts", bindings)
                 end,
             })
         end
@@ -193,30 +193,30 @@ return function(actions, preferences, applyAppearance, helper, settingsRules, up
             end
             task = hs.task.new(helper, function(code, output)
                 task = nil
-                if code ~= 0 then hs.alert.show("Tiles Settings could not open"); return end
+                if code ~= 0 then hs.alert.show("Teja Settings could not open"); return end
                 if output == "" then return end
                 local ok, result = pcall(hs.json.decode, output)
                 if not ok or type(result) ~= "table" or type(result.preferences) ~= "table"
                     or type(result.shortcuts) ~= "table" then
-                    hs.alert.show("Tiles Settings did not return valid settings")
+                    hs.alert.show("Teja Settings did not return valid settings")
                     return
                 end
                 local prefs = result.preferences
                 for key, maximum in pairs({gap = 64, padding = 100, opacity = 100, titleDelay = 3000, animationMs = 280}) do
                     local value = prefs[key]
                     if type(value) ~= "number" or value < 0 or value > maximum or value ~= math.floor(value) then
-                        hs.alert.show("Invalid Tiles Settings value")
+                        hs.alert.show("Invalid Teja Settings value")
                         return
                     end
                 end
                 if type(prefs.color) ~= "string" or not prefs.color:match("^#%x%x%x%x%x%x$")
                     or type(prefs.preview) ~= "boolean" or type(prefs.stacked) ~= "boolean"
                     or type(prefs.retileNativeSnap) ~= "boolean" then
-                    hs.alert.show("Invalid Tiles Settings appearance")
+                    hs.alert.show("Invalid Teja Settings appearance")
                     return
                 end
                 for _, key in ipairs({"autoFloatManual", "resizeNeighbors", "fitOversize", "floatOversize", "restoreLayouts", "retileOnDisplayChange"}) do
-                    if type(prefs[key]) ~= "boolean" then hs.alert.show("Invalid Tiles window behavior"); return end
+                    if type(prefs[key]) ~= "boolean" then hs.alert.show("Invalid Teja window behavior"); return end
                 end
                 local edited = {}
                 for _, row in ipairs(result.shortcuts) do
@@ -235,12 +235,12 @@ return function(actions, preferences, applyAppearance, helper, settingsRules, up
                     local err = bindAll(updated, true)
                     if err then hs.alert.show(err); return end
                     bindings = updated
-                    hs.settings.set("tiles.shortcuts", bindings)
+                    hs.settings.set("teja.shortcuts", bindings)
                 end
                 for key, old in pairs(initial.preferences) do
                     if prefs[key] ~= nil and prefs[key] ~= old then preferences[key] = prefs[key] end
                 end
-                hs.settings.set("tiles.preferences", preferences)
+                hs.settings.set("teja.preferences", preferences)
                 if type(result.rules) == "table" then updateRules(result.rules, initial.rules) end
                 applyAppearance()
             end)

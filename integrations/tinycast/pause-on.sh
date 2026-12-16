@@ -1,7 +1,7 @@
 #!/bin/sh
 # @raycast.schemaVersion 1
-# @raycast.title Pause Tiles
+# @raycast.title Pause Teja
 # @raycast.mode silent
 # @raycast.needsConfirmation false
 
-exec /usr/bin/open -g 'hammerspoon://tiles-action?action=pause_on'
+exec /usr/bin/open -g 'hammerspoon://teja-action?action=pause_on'

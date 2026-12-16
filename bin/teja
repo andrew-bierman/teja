@@ -2,9 +2,9 @@
 
 usage() {
     printf '%s\n' \
-        'Usage: tiles focus {left|right|up|down}' \
-        '       tiles swap [left|right|up|down]' \
-        '       tiles {float|retile|pause|resume|toggle-pause|split|settings}'
+        'Usage: teja focus {left|right|up|down}' \
+        '       teja swap [left|right|up|down]' \
+        '       teja {float|retile|pause|resume|toggle-pause|split|settings}'
 }
 
 case "${1-}:${2-}:$#" in
@@ -30,4 +30,4 @@ case "${1-}:${2-}:$#" in
         ;;
 esac
 
-exec /usr/bin/open -g "hammerspoon://tiles-action?action=$action"
+exec /usr/bin/open -g "hammerspoon://teja-action?action=$action"
