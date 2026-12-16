@@ -14,12 +14,24 @@ local apps = {
 -- Hammerspoon's window filter asks other apps for windows on the main thread.
 local accessibility = hs.axuielement and hs.axuielement.systemWideElement()
 if accessibility then accessibility:setTimeout(1) end
-local filter = hs.window.filter.new()
-    :setOverrideFilter({currentSpace = true, visible = true, fullscreen = false})
 local floated, previous, order, placed = {}, {}, {}, {}
 local nextOrder = 0
 local trees, rendered = {}, {}
 local appOverrides = hs.settings.get("tiles.appOverrides") or {}
+-- The window filter otherwise registers every running app and scans it over Accessibility.
+local guiApp = hs.window.filter.isGuiApp
+if guiApp then
+    hs.window.filter.isGuiApp = function(name)
+        if not guiApp(name) then return false end
+        local app = name and hs.application.get(name)
+        local bundle = app and app:bundleID()
+        if not bundle then return true end
+        if appOverrides[bundle] ~= nil then return appOverrides[bundle] end
+        return apps[bundle] ~= nil
+    end
+end
+local filter = hs.window.filter.new()
+    :setOverrideFilter({currentSpace = true, visible = true, fullscreen = false})
 local titleOverrides = hs.settings.get("tiles.titleOverrides") or {}
 local popupSizes = hs.settings.get("tiles.popupSizes") or {}
 local firstSeen, openingSizes, snappedSides, minimumSizes = {}, {}, {}, {}
@@ -845,9 +857,8 @@ local function settingsRules()
     for _, map in ipairs({appOverrides, titleOverrides, popupSizes}) do
         for id in pairs(map) do names[id] = names[id] or id end
     end
-    for _, window in ipairs(filter:getWindows()) do
-        local app = window:application()
-        local id = app and app:bundleID()
+    for _, app in ipairs(hs.application.runningApplications()) do
+        local id = app:kind() == 1 and app:bundleID()
         if id and id ~= "org.hammerspoon.Hammerspoon" and id ~= "local.tiles.settings" then names[id] = app:name() end
     end
     local rows = {}
@@ -861,13 +872,14 @@ local function settingsRules()
 end
 
 local function updateRules(rows, initial)
-    local original = {}
+    local original, newlyTiled = {}, false
     for _, row in ipairs(initial) do original[row.id] = row end
     for _, row in ipairs(rows) do
         local before = type(row) == "table" and original[row.id]
         if before then
             if type(row.enabled) == "boolean" and row.enabled ~= before.enabled then
                 appOverrides[row.id] = row.enabled
+                newlyTiled = newlyTiled or row.enabled
             end
             if type(row.titles) == "string" and row.titles ~= before.titles and #row.titles <= 4096 then
                 local titles = {}
@@ -889,6 +901,8 @@ local function updateRules(rows, initial)
     hs.settings.set("tiles.appOverrides", appOverrides)
     hs.settings.set("tiles.titleOverrides", titleOverrides)
     hs.settings.set("tiles.popupSizes", popupSizes)
+    -- Apps register with the window filter at load, so a newly tiled app needs a reload.
+    if newlyTiled then hs.timer.doAfter(0, hs.reload) end
 end
 
 local settingsItems
@@ -1024,6 +1038,7 @@ if menu then
                 fn = function()
                     appOverrides[bundle] = not optedIn
                     hs.settings.set("tiles.appOverrides", appOverrides)
+                    if not optedIn then hs.timer.doAfter(0, hs.reload) return end
                     if not paused then reflow() end
                 end,
             })

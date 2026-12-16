@@ -13,7 +13,7 @@ local function addWindow(id)
     function window:application() return app end
     function window:isStandard() return true end
     function window:title() return "Terminal" end
-    function window:screen() return screen end
+    function window:screen() return self.display or screen end
     function window:frame() return self.rect end
     function window:focus() focused = self end
     function window:setFrame(rect, duration)
@@ -72,11 +72,19 @@ local function menuItem(items, title)
     error("Missing menu item: " .. title)
 end
 
+hs.window.filter.isGuiApp = function(name) return name ~= "loginwindow" end
+local bundles = {Ghostty = "com.mitchellh.ghostty", Slack = "com.tinyspeck.slackmacgap"}
+hs.application.get = function(name)
+    return bundles[name] and {bundleID = function() return bundles[name] end}
+end
 local a, b, c = addWindow(1), addWindow(2), addWindow(3)
 focused = a
 dofile("./init.lua")
 pending()
 assert(a.rect.x == 0 and b.rect.x == 504 and c.rect.y == 354)
+-- Only tiled apps register with the window filter, so other apps are never scanned.
+assert(hs.window.filter.isGuiApp("Ghostty") and not hs.window.filter.isGuiApp("Slack"))
+assert(not hs.window.filter.isGuiApp("loginwindow") and hs.window.filter.isGuiApp("Unknown"))
 
 -- Drop the bottom-right window onto the left edge of the top-right window.
 pointer, held = {x = 530, y = 140}, true
@@ -211,4 +219,13 @@ b.rect = third
 events.moved(b)
 pending()
 assert(b.rect == third and a.rect.x + a.rect.w <= 800, "another app's placement must be kept and reserved")
-print("Split, release, close, display resize, directional swap, native snap reservation, resize, reload, and minimum-size, and external placement checks passed")
+-- A window moved to a second display tiles there and its old neighbor fills the first.
+menuItem(menu(), "Retile this Desktop").fn()
+local side = {x = 1200, y = 0, w = 800, h = 600}
+b.display = {id = function() return 2 end, frame = function() return side end, fullFrame = function() return side end}
+b.rect = {x = 1300, y = 50, w = 400, h = 300}
+events.changed()
+pending()
+assert(b.rect.x == 1200 and b.rect.w == 800 and b.rect.h == 600, "window should fill the second display")
+assert(a.rect.x == 0 and a.rect.w == 1200, "first display should give its space back")
+print("Split, release, close, display resize, directional swap, native snap reservation, resize, reload, and minimum-size, external placement, and multi-display checks passed")

@@ -15,7 +15,7 @@ Tiles is an opt-in macOS tiler that uses Hammerspoon for window control and a Sw
 
 Default directional shortcuts are Option–Arrow to focus and Option–Shift–Arrow to swap. Remap them in **Shortcuts** if they interfere with text navigation. **Move animation** is optional and applies to same-size moves.
 
-App participation, title excerpts, and popup dimensions are editable under **Float Rules**. The default opt-in apps are Terminal, Ghostty, and Chrome. Chrome’s default rules exclude Google Meet and Zoom Meeting titles.
+App participation, title excerpts, and popup dimensions are editable under **Float Rules**. The default opt-in apps are Terminal, Ghostty, and Chrome. Chrome’s default rules exclude Google Meet and Zoom Meeting titles. Tiles only watches opted-in apps, so turning on a new app reloads Hammerspoon to start watching it.
 
 ## CLI and Tinycast
 
