@@ -7,10 +7,11 @@ Tiles is an opt-in macOS tiler that uses Hammerspoon for window control and a Sw
 - Drag into the center of another tile to swap. Drop near an edge of that tile to split it.
 - Drag a shared boundary to resize both tiles when **Resize adjacent tiles** is enabled.
 - Snap a window to a screen edge or corner with macOS. With **Retile around macOS snaps** enabled, the rest of the grid uses the available space.
+- Place a window with Tinycast, Rectangle, or the Window menu and Tiles keeps it there, tiling the rest around it the same way. **Retile this Desktop** brings it back into the grid.
 - Use **Float or tile focused window** for an exception, and **Retile this Desktop** to reclaim manually positioned windows. The menu shows why the focused window is floating.
 - If an app cannot fit in its tile, Tiles can try an existing larger slot, replan the grid when needed, or float the window if it still cannot fit. Turn this behavior off in Layout settings if an app adjusts its size in a way you prefer.
 
-**Tiles → Diagnostics** can log window decisions and copy the recent trace. The trace leaves window titles out.
+**Tiles → More → Diagnostics** can log window decisions and copy the recent trace. The trace leaves window titles out.
 
 Default directional shortcuts are Option–Arrow to focus and Option–Shift–Arrow to swap. Remap them in **Shortcuts** if they interfere with text navigation. **Move animation** is optional and applies to same-size moves.
 

@@ -242,28 +242,31 @@ local function fitTree(ids, minimums, area, gap, stacked)
     if #ranked > 0 and area.w > 1 and area.h > 1 then return pack(1, area) end
 end
 
-local function resizeTree(node, id, area, before, after, gap)
+local function resizeTree(node, id, area, before, after, gap, adjusted)
     if type(node) ~= "table" then return false, node == id end
+    adjusted = adjusted or {}
     local a, b = divide(area, node.axis, node.ratio, gap)
-    local changed, found = resizeTree(node[1], id, a, before, after, gap)
-    if not found then changed, found = resizeTree(node[2], id, b, before, after, gap) end
-    if changed or not found then return changed, found end
+    local changed, first = resizeTree(node[1], id, a, before, after, gap, adjusted)
+    local found = first
+    if not first then changed, found = resizeTree(node[2], id, b, before, after, gap, adjusted) end
 
     local axis = node.axis
+    if not found or adjusted[axis] then return changed, found end
     local size = axis == "x" and "w" or "h"
     local from, to, boundary
-    if math.abs(before[axis] + before[size] - a[axis] - a[size]) <= 3
+    if first and math.abs(before[axis] + before[size] - a[axis] - a[size]) <= 3
         and math.abs(after[axis] - before[axis]) <= 3 then
         from, to, boundary = before[axis] + before[size], after[axis] + after[size], a[axis] + a[size]
-    elseif math.abs(before[axis] - b[axis]) <= 3
+    elseif not first and math.abs(before[axis] - b[axis]) <= 3
         and math.abs(after[axis] + after[size] - before[axis] - before[size]) <= 3 then
         from, to, boundary = before[axis], after[axis], b[axis]
     end
     if from and math.abs(to - from) > 3 then
         node.ratio = math.max(0.1, math.min(0.9, (a[size] + to - boundary) / (a[size] + b[size])))
+        adjusted[axis] = true
         return true, true
     end
-    return false, true
+    return changed, true
 end
 
 if not hs then
@@ -328,6 +331,11 @@ if not hs then
     local resized = {}
     treeFrames(pair, area, resized, 8)
     assert(resized[1].w == 650 and resized[2].x == area.x + 658)
+    local corner = {1, {2, 3, axis = "y"}, axis = "x"}
+    assert(resizeTree(corner, 2, area, three[2], {x=-400,y=24,w=400,h=420}, 8))
+    treeFrames(corner, area, resized, 8)
+    assert(resized[1].w == 592 and resized[2].h == 420)
+    assert(resized[2].x == -400 and resized[3].y == 452)
     assert(frameChanged(area, {x = -1000, y = 24, w = 500, h = 701}))
 end
 

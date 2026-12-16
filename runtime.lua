@@ -11,6 +11,9 @@ local apps = {
     ["com.google.Chrome"] = {"Google Meet", "Meet - ", "Zoom Meeting", "Microsoft Teams -", "DevTools"},
 }
 
+-- Hammerspoon's window filter asks other apps for windows on the main thread.
+local accessibility = hs.axuielement and hs.axuielement.systemWideElement()
+if accessibility then accessibility:setTimeout(1) end
 local filter = hs.window.filter.new()
     :setOverrideFilter({currentSpace = true, visible = true, fullscreen = false})
 local floated, previous, order, placed = {}, {}, {}, {}
@@ -40,6 +43,7 @@ local preferences = {gap = 8, padding = 0, stacked = false, color = "#59b8ff", o
 for key, value in pairs(hs.settings.get("tiles.preferences") or {}) do preferences[key] = value end
 local paused, pending, stacked = false, nil, preferences.stacked
 local heldWindow, queuedReflow, settlingSnap
+local lastPointerDrag, placementTimer = 0, nil
 local trace, tracedStatus = {}, {}
 
 local pid = hs.processInfo and hs.processInfo.processID
@@ -56,6 +60,7 @@ end
 local displayWatcher
 local previousShutdown = hs.shutdownCallback
 hs.shutdownCallback = function()
+    if accessibility then accessibility:setTimeout(0) end
     if displayWatcher then displayWatcher:stop() end
     if pid then
         if preferences.restoreLayouts then
@@ -97,6 +102,7 @@ local function windowStatus(window)
     local reason = exclusion(window)
     if reason then return reason end
     local id = window:id()
+    if snappedSides[id] == "placed" then return "Placed by another app" end
     if snappedSides[id] then return "Positioned by macOS snap" end
     if floated[id] == true then return "Floated for this window" end
     if floated[id] == "minimum" then return "Window did not fit the tile’s minimum size" end
@@ -502,6 +508,12 @@ local function finishMove(window, point)
             reflow()
             return
         end
+        if not preferences.autoFloatManual then
+            previous[screen:id()] = nil
+            remember(window, screen)
+            reflow()
+            return
+        end
     end
     if other then
         local otherID = other:id()
@@ -528,8 +540,33 @@ local function finishMove(window, point)
     if oldSide and preferences.retileNativeSnap then reflow() end
 end
 
+-- Tinycast, Rectangle and the Window menu move windows without a drag: keep their frame and tile around it.
+local function honorPlacement(window)
+    local id, screen = window:id(), window:screen()
+    local last = id and placed[id]
+    if paused or not screen or not last or not eligible(window) then return end
+    local frame = window:frame()
+    if not Layout.frameChanged(last.frame, frame) then return end
+    snappedSides[id] = Layout.nativeSnap(frame, screen:frame(), 32, true)
+        or Layout.nativeSnap(frame, screen:fullFrame(), 32, true) or "placed"
+    floated[id] = floated[id] or "manual"
+    remember(window, screen)
+    diagnose(("Accepted %s placement at (%d, %d), %dx%d"):format(snappedSides[id],
+        math.floor(frame.x), math.floor(frame.y), math.floor(frame.w), math.floor(frame.h)), window)
+    if preferences.retileNativeSnap then reflow() end
+end
+
 filter:subscribe(events.windowMoved, function(window)
     if paused or not eligible(window) then return end
+    if placed[window:id()] and hs.timer.absoluteTime() - lastPointerDrag > 1000000000 then
+        -- Wait for the tool's move and resize to both land before reading the frame.
+        if placementTimer then placementTimer:stop() end
+        placementTimer = hs.timer.doAfter(0.15, function()
+            placementTimer = nil
+            honorPlacement(window)
+        end)
+        return
+    end
     if hs.eventtap.checkMouseButtons().left then
         local id = window:id()
         if placed[id] and manuallyPlaced(window, window:screen()) then heldWindow = window end
@@ -563,6 +600,7 @@ local function hidePreview()
 end
 
 local previewTap = hs.eventtap.new({mouseEvents.leftMouseDragged, mouseEvents.leftMouseUp}, function(event)
+    lastPointerDrag = hs.timer.absoluteTime()
     if event:getType() == mouseEvents.leftMouseUp then
         hidePreview()
         local window, point = heldWindow, event:location()
@@ -595,7 +633,15 @@ local previewTap = hs.eventtap.new({mouseEvents.leftMouseDragged, mouseEvents.le
     local point = event:location()
     local window = hs.window.focusedWindow()
     local screen = window and window:screen()
-    if window and eligible(window) and placed[window:id()] then heldWindow = window end
+    if window and eligible(window) and placed[window:id()] then
+        heldWindow = window
+        local last, frame = placed[window:id()].frame, window:frame()
+        if preferences.resizeNeighbors and not floated[window:id()]
+            and (math.abs(last.w - frame.w) > 2 or math.abs(last.h - frame.h) > 2) then
+            hidePreview()
+            return false
+        end
+    end
     if not preferences.preview then return false end
     if screen and not Layout.inside(screen:fullFrame(), point, 20) then
         hidePreview()
@@ -722,7 +768,7 @@ local function setPaused(value)
     else
         previewTap:start()
     end
-    if menu then menu:setTitle(paused and "Tiles (paused)" or "Tiles") end
+    if menu then menu:setTooltip(paused and "Tiles (paused)" or "Tiles") end
     if pending then pending:stop(); pending = nil end
     hs.alert.show(paused and "Tiling paused" or "Tiling resumed")
     if not paused then
@@ -869,22 +915,44 @@ if hs.urlevent then
     end)
 end
 if menu then
-    menu:setTitle(paused and "Tiles (paused)" or "Tiles")
+    menu:setIcon([[ASCII:
+................
+.1....2.6.....7.
+................
+................
+................
+................
+........9.....8.
+................
+................
+........B.....C.
+................
+................
+................
+................
+.4....3.E.....D.
+................
+]])
+    menu:setTooltip(paused and "Tiles (paused)" or "Tiles")
     menu:setMenu(function()
         local app = hs.application.frontmostApplication()
         local bundle = app and app:bundleID()
         local optedIn = appOverrides[bundle]
         if optedIn == nil then optedIn = apps[bundle] ~= nil end
         local items = {
-            {title = "Settings…", fn = openSettings},
-            {title = "Quick settings", menu = settingsItems()},
-            {title = "-"},
-            {title = paused and "Resume tiling" or "Pause tiling", fn = togglePause},
-            {title = "Retile this Desktop", fn = retile, disabled = paused},
-            {title = "Swap focused tile", fn = swapFocused, disabled = paused},
             {title = "Float or tile focused window", fn = toggleFloat},
-            {title = "Focused window: " .. windowStatus(hs.window.focusedWindow()), disabled = true},
+            {title = "Retile this Desktop", fn = retile, disabled = paused},
+            {title = paused and "Resume tiling" or "Pause tiling", fn = togglePause},
+            {title = "-"},
+            {title = "Settings…", fn = openSettings},
+        }
+        local more = {
+            {title = "Swap focused tile", fn = swapFocused, disabled = paused},
+            {title = "Quick settings", menu = settingsItems()},
             {title = "Diagnostics", menu = {
+                {title = "Show focused window status", fn = function()
+                    hs.alert.show(windowStatus(hs.window.focusedWindow()))
+                end},
                 {title = "Log window decisions", checked = preferences.diagnostics, fn = function()
                     preferences.diagnostics = not preferences.diagnostics
                     tracedStatus = {}
@@ -951,8 +1019,7 @@ if menu then
                     if not paused then reflow() end
                 end,
             })
-            table.insert(items, {title = "Float rules for " .. app:name(), menu = exclusions})
-            table.insert(items, {
+            table.insert(exclusions, 1, {
                 title = (optedIn and "Always float " or "Tile ") .. app:name(),
                 fn = function()
                     appOverrides[bundle] = not optedIn
@@ -960,7 +1027,9 @@ if menu then
                     if not paused then reflow() end
                 end,
             })
+            table.insert(items, {title = "Float rules for " .. app:name(), menu = exclusions})
         end
+        table.insert(items, {title = "More", menu = more})
         return items
     end)
 end

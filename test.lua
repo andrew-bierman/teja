@@ -1,7 +1,8 @@
 -- Run from this directory with luajit test.lua.
 local events, hotkeys, windows, urlEvents = {}, {}, {}, {}
-local pending, menu, tap, pointer, held, focused
+local pending, menu, tap, pointer, held, focused, alert
 local stored = {}
+local clock = 1000000000
 local area = {x = 0, y = 0, w = 1000, h = 700}
 local screen = {id = function() return 1 end, frame = function() return area end, fullFrame = function() return area end}
 local app = {bundleID = function() return "com.mitchellh.ghostty" end, name = function() return "Ghostty" end, pid = function() return 100 end}
@@ -46,7 +47,7 @@ hs = {
     settings = {get = function(k) return stored[k] end, set = function(k,v) stored[k]=v end,
         clear = function(k) stored[k]=nil end},
     application = {frontmostApplication = function() return app end},
-    timer = {absoluteTime = function() return 1000000000 end,
+    timer = {absoluteTime = function() return clock end,
         doAfter = function(_, fn) pending = fn return {stop = function() end} end},
     hotkey = {bind = function(mods, key, fn)
         hotkeys[table.concat(mods, "+") .. "+" .. key] = fn
@@ -57,10 +58,19 @@ hs = {
     eventtap = {checkMouseButtons = function() return {left = held} end,
         event = {types = {leftMouseUp = 1, leftMouseDragged = 2}},
         new = function(_, fn) tap = fn return {start = function(self) return self end, stop = function() end} end},
-    menubar = {new = function() return {setTitle = function() end, setMenu = function(_, fn) menu = fn end} end},
+    menubar = {new = function()
+        return {setIcon = function() end, setTooltip = function() end, setMenu = function(_, fn) menu = fn end}
+    end},
     webview = {usercontent = {new = function() return {setCallback = function(self) return self end} end}},
-    alert = {show = function() end},
+    alert = {show = function(message) alert = message end},
 }
+
+local function menuItem(items, title)
+    for _, item in ipairs(items) do
+        if item.title == title then return item end
+    end
+    error("Missing menu item: " .. title)
+end
 
 local a, b, c = addWindow(1), addWindow(2), addWindow(3)
 focused = a
@@ -96,9 +106,9 @@ urlEvents["tiles-action"]("tiles-action", {action="focus_right"})
 assert(focused == b)
 urlEvents["tiles-action"]("tiles-action", {action="pause_on"})
 urlEvents["tiles-action"]("tiles-action", {action="pause_on"})
-assert(menu()[4].title == "Resume tiling")
+menuItem(menu(), "Resume tiling")
 urlEvents["tiles-action"]("tiles-action", {action="resume"})
-assert(menu()[4].title == "Pause tiling")
+menuItem(menu(), "Pause tiling")
 urlEvents["tiles-action"]("tiles-action", {action="unknown"})
 assert(focused == b)
 hotkeys["alt+shift+left"]()
@@ -111,7 +121,7 @@ b.rect = nativeFrame
 events.moved(b)
 assert(b.rect == nativeFrame and a.rect.x == 0 and a.rect.w == 592, "native snap should reserve its half")
 -- An edge release may arrive before the final native corner frame.
-menu()[5].fn()
+menuItem(menu(), "Retile this Desktop").fn()
 local oldA = a.rect
 held = true
 b.rect = {x=595,y=345,w=b.rect.w,h=b.rect.h}
@@ -126,7 +136,7 @@ pending()
 assert(b.rect.x == 600 and b.rect.y == 350 and b.rect.w == 600 and b.rect.h == 350)
 assert(a.rect.x+a.rect.w <= 600 or a.rect.y+a.rect.h <= 350, "remaining tile overlaps native quarter")
 
-menu()[5].fn()
+menuItem(menu(), "Retile this Desktop").fn()
 assert(b.rect.x == 0 and a.rect.x == 604, "retile should rejoin the reserved window")
 hotkeys["ctrl+alt+shift+f"]()
 pending()
@@ -138,7 +148,6 @@ pointer = {x=1199,y=300}
 b.rect = {x=600,y=0,w=600,h=700}
 events.moved(b)
 assert(b.rect.x == 600 and a.rect.w == 592, "an explicitly floated native snap must reserve its space")
-assert(menu()[5].title == "Retile this Desktop")
 hotkeys["ctrl+alt+shift+f"]()
 pending()
 pointer = {x = 750, y = 250}
@@ -162,21 +171,23 @@ assert(b.rect.w == 760 and a.rect.x == 768, "temporarily hidden window should ke
 
 a.minWidth = 600
 a.rect = {x=a.rect.x,y=a.rect.y,w=600,h=a.rect.h}
-menu()[5].fn()
+menuItem(menu(), "Retile this Desktop").fn()
 pending()
 assert(a.rect.w == 760 and b.rect.x == 768, "a larger slot should be tried before floating")
 a.minWidth = 900
 a.rect = {x=a.rect.x,y=a.rect.y,w=900,h=a.rect.h}
-menu()[5].fn()
+menuItem(menu(), "Retile this Desktop").fn()
 pending()
 assert(a.rect.w >= 900 and b.rect.x >= 900, "grid should enlarge a slot when no existing slot fits")
 a.minWidth = 1400
 a.rect = {x=a.rect.x,y=a.rect.y,w=1400,h=a.rect.h}
-menu()[5].fn()
+menuItem(menu(), "Retile this Desktop").fn()
 pending()
 assert(b.rect.w == 1200, "remaining tile should expand when the app is larger than the display")
 focused = a
-assert(menu()[8].title:find("minimum size", 1, true))
+local diagnostics = menuItem(menuItem(menu(), "More").menu, "Diagnostics").menu
+menuItem(diagnostics, "Show focused window status").fn()
+assert(alert:find("minimum size", 1, true))
 -- Position-only movement can animate while changes in size stay immediate.
 stored["tiles.preferences"] = {animationMs=160}
 stored["tiles.shortcuts"] = {focus_right="ctrl+alt+right", focus_up="cmd+alt+k"}
@@ -184,13 +195,20 @@ hs.shutdownCallback = nil
 dofile("./init.lua")
 pending()
 a.minWidth = nil
-menu()[5].fn()
+menuItem(menu(), "Retile this Desktop").fn()
 pending()
-local quick = menu()[2].menu
+local quick = menuItem(menuItem(menu(), "More").menu, "Quick settings").menu
 assert(quick[2].menu[5].title:find("160",1,true))
 assert(stored["tiles.shortcuts"].focus_right == "alt+right")
 assert(stored["tiles.shortcuts"].focus_up == "alt+cmd+k")
 focused = a.rect.x < b.rect.x and a or b
 hotkeys["alt+shift+right"]()
 assert(a.duration == 0.16 and b.duration == 0.16, "same-size swaps should use the configured animation")
-print("Split, release, close, display resize, directional swap, native snap reservation, resize, reload, and minimum-size checks passed")
+-- Tinycast-style placement: a move with no recent drag keeps its frame and the grid tiles around it.
+clock = clock + 5000000000
+local third = {x = 800, y = 0, w = 400, h = 700}
+b.rect = third
+events.moved(b)
+pending()
+assert(b.rect == third and a.rect.x + a.rect.w <= 800, "another app's placement must be kept and reserved")
+print("Split, release, close, display resize, directional swap, native snap reservation, resize, reload, and minimum-size, and external placement checks passed")
