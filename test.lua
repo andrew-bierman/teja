@@ -77,6 +77,9 @@ local bundles = {Ghostty = "com.mitchellh.ghostty", Slack = "com.tinyspeck.slack
 hs.application.get = function(name)
     return bundles[name] and {bundleID = function() return bundles[name] end}
 end
+hs.application.runningApplications = function()
+    return {{name = function() return "Google Chrome" end, bundleID = function() return "com.google.Chrome" end}}
+end
 local a, b, c = addWindow(1), addWindow(2), addWindow(3)
 focused = a
 stored["tiles.titleOverrides"] = {legacy = {"Kept"}}
@@ -87,7 +90,8 @@ assert(a.rect.x == 0 and b.rect.x == 504 and c.rect.y == 354)
 assert(stored["teja.titleOverrides"].legacy[1] == "Kept" and stored["tiles.titleOverrides"] == nil,
     "settings saved under the old name must carry over")
 assert(hs.window.filter.isGuiApp("Ghostty") and not hs.window.filter.isGuiApp("Slack"))
-assert(not hs.window.filter.isGuiApp("loginwindow") and hs.window.filter.isGuiApp("Unknown"))
+assert(hs.window.filter.isGuiApp("Google Chrome"), "opted-in app should match via runningApplications fallback")
+assert(not hs.window.filter.isGuiApp("loginwindow") and not hs.window.filter.isGuiApp("Unknown"))
 
 -- Drop the bottom-right window onto the left edge of the top-right window.
 pointer, held = {x = 530, y = 140}, true

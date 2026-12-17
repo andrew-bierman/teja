@@ -27,16 +27,25 @@ local floated, previous, order, placed = {}, {}, {}, {}
 local nextOrder = 0
 local trees, rendered = {}, {}
 local appOverrides = hs.settings.get("teja.appOverrides") or {}
+local function bundleEnabled(bundle)
+    if not bundle then return false end
+    if appOverrides[bundle] ~= nil then return appOverrides[bundle] end
+    return apps[bundle] ~= nil
+end
 -- The window filter otherwise registers every running app and scans it over Accessibility.
 local guiApp = hs.window.filter.isGuiApp
 if guiApp then
     hs.window.filter.isGuiApp = function(name)
-        if not guiApp(name) then return false end
-        local app = name and hs.application.get(name)
+        if not name or not guiApp(name) then return false end
+        local app = hs.application.get(name)
         local bundle = app and app:bundleID()
-        if not bundle then return true end
-        if appOverrides[bundle] ~= nil then return appOverrides[bundle] end
-        return apps[bundle] ~= nil
+        if bundle then return bundleEnabled(bundle) end
+        if hs.application.runningApplications then
+            for _, running in ipairs(hs.application.runningApplications()) do
+                if running:name() == name and bundleEnabled(running:bundleID()) then return true end
+            end
+        end
+        return false
     end
 end
 local filter = hs.window.filter.new()
