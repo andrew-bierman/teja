@@ -74,6 +74,7 @@ for key, value in pairs(hs.settings.get("teja.preferences") or {}) do preference
 local paused, pending, stacked = false, nil, preferences.stacked
 local heldWindow, queuedReflow, settlingSnap
 local lastPointerDrag, placementTimer = 0, nil
+local selfMovedAt = {}
 local trace, tracedStatus = {}, {}
 
 local pid = hs.processInfo and hs.processInfo.processID
@@ -341,7 +342,10 @@ local function reflow()
                 local frame = frames[index]
                 if frame and frame.h > 0 and frame.w > 0 then
                     local before = window:frame()
-                    if Layout.frameChanged(before, frame) then window:setFrame(frame, placementDuration(before, frame)) end
+                    if Layout.frameChanged(before, frame) then
+                        selfMovedAt[window:id()] = hs.timer.absoluteTime()
+                        window:setFrame(frame, placementDuration(before, frame))
+                    end
                     local actual = window:frame()
                     local tooWide, tooTall = actual.w > frame.w + 8, actual.h > frame.h + 8
                     if tooWide or tooTall then
@@ -420,6 +424,7 @@ lifetime:subscribe(events.windowDestroyed, function(window)
         order[id] = nil
         placed[id] = nil
         firstSeen[id], openingSizes[id], snappedSides[id], tracedStatus[id], minimumSizes[id] = nil, nil, nil, nil, nil
+        selfMovedAt[id] = nil
         for key, tree in pairs(trees) do
             trees[key] = Layout.mapTiles(tree, function(leaf) if leaf ~= id then return leaf end end)
         end
@@ -430,6 +435,8 @@ local function exchangeFrames(window, other, original, screen)
     floated[window:id()], floated[other:id()] = "manual", "manual"
     snappedSides[window:id()], snappedSides[other:id()] = nil, nil
     local target = other:frame()
+    local now = hs.timer.absoluteTime()
+    selfMovedAt[window:id()], selfMovedAt[other:id()] = now, now
     window:setFrame(target, placementDuration(window:frame(), target))
     other:setFrame(original, placementDuration(target, original))
     remember(window, screen)
@@ -588,18 +595,22 @@ end
 
 filter:subscribe(events.windowMoved, function(window)
     if paused or not eligible(window) then return end
-    if placed[window:id()] and hs.timer.absoluteTime() - lastPointerDrag > 1000000000 then
+    if hs.eventtap.checkMouseButtons().left then
+        local id = window:id()
+        if placed[id] and manuallyPlaced(window, window:screen()) then heldWindow = window end
+        return
+    end
+    local id = window:id()
+    local now = hs.timer.absoluteTime()
+    local selfGrace = (preferences.animationMs + 350) * 1000000
+    if placed[id] and now - lastPointerDrag > 1000000000 then
+        if selfMovedAt[id] and now - selfMovedAt[id] <= selfGrace then return end
         -- Wait for the tool's move and resize to both land before reading the frame.
         if placementTimer then placementTimer:stop() end
         placementTimer = hs.timer.doAfter(0.15, function()
             placementTimer = nil
             honorPlacement(window)
         end)
-        return
-    end
-    if hs.eventtap.checkMouseButtons().left then
-        local id = window:id()
-        if placed[id] and manuallyPlaced(window, window:screen()) then heldWindow = window end
         return
     end
     if settlingSnap == window:id() then return end
@@ -938,7 +949,11 @@ openSettings, settingsItems = dofile(folder .. "settings.lua")(actions, preferen
 end, folder .. ".build/Teja Settings.app/Contents/MacOS/TejaSettings", settingsRules, updateRules)
 applyAppearance()
 if hs.urlevent then
-    local commandActions = {pause_on = function() setPaused(true) end, resume = function() setPaused(false) end}
+    local commandActions = {
+        pause_on = function() setPaused(true) end,
+        resume = function() setPaused(false) end,
+        reload = function() if hs.reload then hs.timer.doAfter(0, hs.reload) end end,
+    }
     for _, action in ipairs(actions) do commandActions[action[1]] = action[4] end
     hs.urlevent.bind("teja-settings", openSettings)
     hs.urlevent.bind("teja-action", function(_, params)

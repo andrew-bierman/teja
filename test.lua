@@ -1,7 +1,7 @@
 -- Run from this directory with luajit test.lua.
 local events, hotkeys, windows, urlEvents = {}, {}, {}, {}
 local pending, menu, tap, pointer, held, focused, alert
-local stored = {}
+local stored, reloaded = {}, 0
 local clock = 1000000000
 local area = {x = 0, y = 0, w = 1000, h = 700}
 local screen = {id = function() return 1 end, frame = function() return area end, fullFrame = function() return area end}
@@ -63,6 +63,7 @@ hs = {
     end},
     webview = {usercontent = {new = function() return {setCallback = function(self) return self end} end}},
     alert = {show = function(message) alert = message end},
+    reload = function() reloaded = reloaded + 1 end,
 }
 
 local function menuItem(items, title)
@@ -219,6 +220,14 @@ assert(stored["teja.shortcuts"].focus_up == "alt+cmd+k")
 focused = a.rect.x < b.rect.x and a or b
 hotkeys["alt+shift+right"]()
 assert(a.duration == 0.16 and b.duration == 0.16, "same-size swaps should use the configured animation")
+-- A windowMoved callback right after Teja places a window must not float it as an external placement.
+clock = clock + 100000000
+local settled = b.rect
+b.rect = {x = settled.x, y = settled.y, w = settled.w - 4, h = settled.h}
+events.moved(b)
+if pending then pending() end
+menuItem(menu(), "Retile this Desktop").fn()
+assert(b.rect.w == settled.w, "self-move grace should prevent false external placement")
 -- Tinycast-style placement: a move with no recent drag keeps its frame and the grid tiles around it.
 clock = clock + 5000000000
 local third = {x = 800, y = 0, w = 400, h = 700}
@@ -235,4 +244,7 @@ events.changed()
 pending()
 assert(b.rect.x == 1200 and b.rect.w == 800 and b.rect.h == 600, "window should fill the second display")
 assert(a.rect.x == 0 and a.rect.w == 1200, "first display should give its space back")
+urlEvents["teja-action"]("teja-action", {action = "reload"})
+pending()
+assert(reloaded == 1, "teja reload action must trigger hs.reload")
 print("Split, release, close, display resize, directional swap, native snap reservation, resize, reload, and minimum-size, external placement, and multi-display checks passed")

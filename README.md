@@ -2,6 +2,18 @@
 
 Teja is an opt-in macOS tiler that uses Hammerspoon for window control and a SwiftUI window for preferences. Open **Teja → Settings** to manage shortcuts, layouts, snap behavior, and float rules.
 
+## Quick Install
+
+Requires [Hammerspoon](https://www.hammerspoon.org/) and macOS Command Line Tools (`xcode-select --install`).
+
+```sh
+git clone https://github.com/andrew-bierman/teja.git
+cd teja
+sh install.sh
+```
+
+Grant Hammerspoon **Accessibility** permission in **System Settings → Privacy & Security → Accessibility**, then launch or reload Hammerspoon.
+
 ## Use Teja
 
 - Drag into the center of another tile to swap. Drop near an edge of that tile to split it.
@@ -19,7 +31,7 @@ App participation, title excerpts, and popup dimensions are editable under **Flo
 
 ## CLI and Tinycast
 
-Run `bin/teja --help` for terminal actions. For Tinycast, enable **Custom Commands**, then choose **Settings → Commands → Import Raycast Scripts** and select [integrations/tinycast](integrations/tinycast). The pack adds searchable actions including **Pause Teja**, **Resume Teja**, **Teja Toggle Focused Window Floating**, and **Teja Retile This Desktop**. Shortcut assignment is optional. The commands use the running Teja engine and can be imported again to pick up new commands.
+Run `teja --help` (or `bin/teja --help`) for terminal actions (`focus`, `swap`, `float`, `retile`, `pause`, `resume`, `split`, `settings`, `reload`). For Tinycast, enable **Custom Commands**, then choose **Settings → Commands → Import Raycast Scripts** and select [integrations/tinycast](integrations/tinycast). The pack adds searchable actions including **Pause Teja**, **Resume Teja**, **Teja Toggle Focused Window Floating**, and **Teja Retile This Desktop**. Shortcut assignment is optional. The commands use the running Teja engine and can be imported again to pick up new commands.
 
 ## Development
 
@@ -27,7 +39,7 @@ The settings helper builds with the installed macOS Swift toolchain.
 
 ```sh
 sh build-settings.sh
-luajit init.lua
+luajit layout.lua
 luajit rules.lua
 luajit session.lua
 luajit settings.lua
