@@ -878,6 +878,20 @@ local function applyAppearance()
     if not preferences.preview then hidePreview() end
 end
 
+local function addTitleRule(bundle, text)
+    local phrase = text and text:match("^%s*(.-)%s*$")
+    if not phrase or phrase == "" then return false end
+    local rules = {}
+    for _, existing in ipairs(titleRules(bundle)) do
+        if existing:lower() == phrase:lower() then return false end
+        table.insert(rules, existing)
+    end
+    table.insert(rules, phrase)
+    saveTitleRules(bundle, rules)
+    if not paused then reflow() end
+    return true
+end
+
 local function settingsRules()
     local names = {["com.apple.Terminal"] = "Terminal", ["com.mitchellh.ghostty"] = "Ghostty",
         ["com.google.Chrome"] = "Google Chrome", ["com.microsoft.teams2"] = "Microsoft Teams",
@@ -896,7 +910,11 @@ local function settingsRules()
             small=popup ~= nil, width=popup and popup.w or 520, height=popup and popup.h or 400})
     end
     table.sort(rows, function(a,b) return a.name:lower() < b.name:lower() end)
-    return rows, windowStatus(hs.window.focusedWindow())
+    local focused = hs.window.focusedWindow()
+    local focusedApp = focused and focused:application()
+    local focusedBundle = focusedApp and focusedApp:bundleID()
+    local focusedTitle = focused and (focused:title() or ""):match("^%s*(.-)%s*$") or ""
+    return rows, windowStatus(focused), focusedBundle, focusedTitle
 end
 
 local function updateRules(rows, initial)
@@ -1017,23 +1035,25 @@ if menu then
             }},
         }
         if bundle and bundle ~= "org.hammerspoon.Hammerspoon" then
+            local focusedWindow = hs.window.focusedWindow()
+            local focusedApp = focusedWindow and focusedWindow:application()
+            local focusedTitle = focusedApp and focusedApp:bundleID() == bundle
+                and (focusedWindow:title() or ""):match("^%s*(.-)%s*$") or ""
             local exclusions = {
                 {title = "Add title phrase…", fn = function()
                     local button, text = hs.dialog.textPrompt("Float matching " .. app:name() .. " windows",
-                        "Enter part of the window title, for example Google Meet.", "", "Add", "Cancel")
+                        "Enter part of the window title, for example Google Meet.", focusedTitle, "Add", "Cancel")
                     if button ~= "Add" then return end
-                    local phrase = text:match("^%s*(.-)%s*$")
-                    if phrase == "" then return end
-                    local rules = {}
-                    for _, existing in ipairs(titleRules(bundle)) do
-                        if existing:lower() == phrase:lower() then return end
-                        table.insert(rules, existing)
-                    end
-                    table.insert(rules, phrase)
-                    saveTitleRules(bundle, rules)
-                    if not paused then reflow() end
+                    addTitleRule(bundle, text)
                 end},
             }
+            if focusedTitle ~= "" then
+                local label = #focusedTitle > 40 and (focusedTitle:sub(1, 39) .. "…") or focusedTitle
+                table.insert(exclusions, 1, {
+                    title = "Always float “" .. label .. "”",
+                    fn = function() addTitleRule(bundle, focusedTitle) end,
+                })
+            end
             for index, phrase in ipairs(titleRules(bundle)) do
                 table.insert(exclusions, {title = "Remove “" .. phrase .. "”", fn = function()
                     local rules = {}

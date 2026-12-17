@@ -40,6 +40,8 @@ struct Settings: Codable {
     var shortcuts: [Shortcut]
     var rules: [AppRule]
     let focusedStatus: String
+    let focusedApp: String?
+    let focusedTitle: String?
 }
 
 @main
@@ -85,7 +87,10 @@ struct SettingsView: View {
     init(initial: Settings) {
         // Each settings process opens one editing session from Hammerspoon's current settings.
         _draft = State(initialValue: initial)
-        _selectedApp = State(initialValue: initial.rules.first?.id)
+        let defaultApp = initial.rules.contains(where: { $0.id == initial.focusedApp })
+            ? initial.focusedApp
+            : initial.rules.first?.id
+        _selectedApp = State(initialValue: defaultApp)
     }
 
     var body: some View {
@@ -165,6 +170,23 @@ struct SettingsView: View {
         Form {
             Section("Focused window") {
                 Text(draft.focusedStatus)
+                if let title = draft.focusedTitle, !title.isEmpty {
+                    Text("Title: \(title)")
+                        .foregroundStyle(.secondary)
+                    if let appId = draft.focusedApp,
+                       let index = draft.rules.firstIndex(where: { $0.id == appId }) {
+                        Button("Float windows with this title") {
+                            selectedApp = appId
+                            let existing = draft.rules[index].titles
+                                .split(whereSeparator: \.isNewline)
+                                .map { $0.trimmingCharacters(in: .whitespaces).lowercased() }
+                            if !existing.contains(title.lowercased()) {
+                                let current = draft.rules[index].titles.trimmingCharacters(in: .whitespacesAndNewlines)
+                                draft.rules[index].titles = current.isEmpty ? title : "\(current)\n\(title)"
+                            }
+                        }
+                    }
+                }
                 Stepper("New window grace: \(draft.preferences.titleDelay) ms",
                         value: $draft.preferences.titleDelay, in: 0...3000, step: 50)
             }

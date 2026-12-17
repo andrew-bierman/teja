@@ -185,8 +185,11 @@ return function(actions, preferences, applyAppearance, helper, settingsRules, up
                 if app then app:activate() end
                 return
             end
-            local rules, status = settingsRules()
-            local initial = {preferences = {}, shortcuts = {}, rules = rules, focusedStatus = status}
+            local rules, status, focusedApp, focusedTitle = settingsRules()
+            local initial = {
+                preferences = {}, shortcuts = {}, rules = rules,
+                focusedStatus = status, focusedApp = focusedApp, focusedTitle = focusedTitle or "",
+            }
             for key, value in pairs(preferences) do initial.preferences[key] = value end
             for _, action in ipairs(actions) do
                 table.insert(initial.shortcuts, {id = action[1], label = action[2], chord = bindings[action[1]] or action[3]})

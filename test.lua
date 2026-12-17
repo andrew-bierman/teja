@@ -282,4 +282,10 @@ assert(a.rect.x == 0 and a.rect.w == 1200, "first display should give its space 
 urlEvents["teja-action"]("teja-action", {action = "reload"})
 pending()
 assert(reloaded == 1, "teja reload action must trigger hs.reload")
+local floatRules = menuItem(menu(), "Float rules for Ghostty").menu
+local quickFloat = menuItem(floatRules, "Always float “Terminal”")
+quickFloat.fn()
+quickFloat.fn()
+local ghosttyRules = stored["teja.titleOverrides"]["com.mitchellh.ghostty"]
+assert(#ghosttyRules == 1 and ghosttyRules[1] == "Terminal", "one-click float must save title once without duplicates")
 print("Split, release, close, display resize, directional swap, native snap reservation, resize, reload, and minimum-size, external placement, and multi-display checks passed")
