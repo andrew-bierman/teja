@@ -4,6 +4,10 @@
 
 Teja is an opt-in macOS tiler that uses Hammerspoon for window control and a SwiftUI window for preferences. Open **Teja → Settings** to manage shortcuts, layouts, snap behavior, and float rules.
 
+![Teja tiling layout](assets/teja-hero.jpg)
+
+![Teja Settings](assets/teja-settings.jpg)
+
 ## Quick Install
 
 Requires [Hammerspoon](https://www.hammerspoon.org/) and macOS Command Line Tools (`xcode-select --install`).
