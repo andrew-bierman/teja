@@ -1,5 +1,7 @@
 # Teja
 
+<p><img src="assets/teja-icon.png" alt="Teja icon" width="84" /></p>
+
 Teja is an opt-in macOS tiler that uses Hammerspoon for window control and a SwiftUI window for preferences. Open **Teja → Settings** to manage shortcuts, layouts, snap behavior, and float rules.
 
 ## Quick Install
@@ -38,6 +40,7 @@ Run `teja --help` (or `bin/teja --help`) for terminal actions (`focus`, `swap`, 
 The settings helper builds with the installed macOS Swift toolchain.
 
 ```sh
+sh build-icon.sh
 sh build-settings.sh
 luajit layout.lua
 luajit rules.lua

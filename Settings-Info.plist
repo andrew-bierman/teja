@@ -5,5 +5,6 @@
 <key>CFBundleExecutable</key><string>TejaSettings</string>
 <key>CFBundleName</key><string>Teja Settings</string>
 <key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleIconFile</key><string>AppIcon</string>
 <key>LSUIElement</key><true/>
 </dict></plist>
