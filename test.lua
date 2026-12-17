@@ -235,6 +235,41 @@ b.rect = third
 events.moved(b)
 pending()
 assert(b.rect == third and a.rect.x + a.rect.w <= 800, "another app's placement must be kept and reserved")
+-- Dragging a manual-floated window over a tile edge must keep it floating instead of splitting back in.
+held = true
+local free = {x = 40, y = 40, w = 400, h = 700}
+b.rect = free
+pointer = {x = 45, y = 350}
+events.moved(b)
+held = false
+tap({getType = function() return 1 end, location = function() return pointer end})
+pending()
+assert(b.rect == free and a.rect.x == 0 and a.rect.w == 1200, "manual-floated window must not snap back into tiles")
+-- Dragging an explicitly floated window immediately (and repeatedly) must keep it free.
+menuItem(menu(), "Retile this Desktop").fn()
+pending()
+focused = b
+hotkeys["ctrl+alt+shift+f"]()
+held = true
+local drag1 = {x = 120, y = 90, w = 320, h = 240}
+b.rect = drag1
+pointer = {x = 150, y = 100}
+events.moved(b)
+held = false
+tap({getType = function() return 1 end, location = function() return pointer end})
+pending()
+assert(b.rect == drag1, "explicitly floated window must stay at first free drag")
+held = true
+local drag2 = {x = 240, y = 160, w = 320, h = 240}
+b.rect = drag2
+pointer = {x = 260, y = 170}
+events.moved(b)
+held = false
+tap({getType = function() return 1 end, location = function() return pointer end})
+pending()
+assert(b.rect == drag2, "explicitly floated window must stay free on subsequent drags")
+hotkeys["ctrl+alt+shift+f"]()
+pending()
 -- A window moved to a second display tiles there and its old neighbor fills the first.
 menuItem(menu(), "Retile this Desktop").fn()
 local side = {x = 1200, y = 0, w = 800, h = 600}

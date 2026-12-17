@@ -447,7 +447,7 @@ local function dropTarget(window, point)
     if paused or not window or not eligible(window) then return end
     local id, screen = window:id(), window:screen()
     local last = placed[id]
-    if protected(id) or not last or not manuallyPlaced(window, screen) then return end
+    if floated[id] or not last or not manuallyPlaced(window, screen) then return end
 
     local current = window:frame()
     -- shortcut: only infer a drop well inside a tile, use a gesture if exact drops are needed.
@@ -527,11 +527,9 @@ local function finishMove(window, point)
         if preferences.retileNativeSnap then reflow() end
         return
     end
-    if protected(id) then
-        if oldSide then
-            remember(window, screen)
-            if preferences.retileNativeSnap then reflow() end
-        end
+    if floated[id] then
+        remember(window, screen)
+        if oldSide and preferences.retileNativeSnap then reflow() end
         return
     end
     local display = rendered[screen:id()]
@@ -782,6 +780,7 @@ local function toggleFloat()
     local isFloating = floated[id] or manuallyPlaced(window, window:screen())
     floated[id] = not isFloating or nil
     placed[id], snappedSides[id] = nil, nil
+    if floated[id] and window:screen() then remember(window, window:screen()) end
     previous = {}
     hs.alert.show(floated[id] and "Window floating" or "Window tiled")
     schedule()
