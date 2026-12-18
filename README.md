@@ -77,7 +77,10 @@ luajit rules.lua
 luajit session.lua
 luajit settings.lua
 luajit test.lua
+luajit e2e.lua
 ```
+
+Run `./e2e-live.sh` on a Mac with Hammerspoon Accessibility enabled to exercise live Terminal tiling and drag-to-swap via `cua-driver`.
 
 - `layout.lua` — layout math and split trees
 - `rules.lua` — window exclusion rules

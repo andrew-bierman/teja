@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install LuaJIT
+        run: brew install luajit
+
+      - name: Check shell scripts
+        run: sh -n bin/teja build-icon.sh build-settings.sh install.sh e2e-live.sh integrations/tinycast/*.sh
+
+      - name: Build icon assets
+        run: |
+          sh build-icon.sh
+          test -s assets/teja-mark.png
+          test -s assets/teja-icon.png
+          test -s ".build/Teja Settings.app/Contents/Resources/AppIcon.icns"
+
+      - name: Verify idempotent install.sh and codesign
+        run: |
+          sh install.sh
+          sh install.sh
+          test -L "$HOME/.local/bin/teja"
+          count=$(grep -Fc "$PWD/init.lua" "$HOME/.hammerspoon/init.lua")
+          test "$count" -eq 1
+          codesign --verify --deep --strict ".build/Teja Settings.app"
+          "$HOME/.local/bin/teja" --help
+
+      - name: Run Lua unit and integration suites
+        run: |
+          luajit layout.lua
+          luajit rules.lua
+          luajit session.lua
+          luajit settings.lua
+          luajit test.lua
+
+      - name: Run E2E suite
+        run: luajit e2e.lua
