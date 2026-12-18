@@ -378,4 +378,26 @@ assert(stored["teja.preferences"].gap == 8 and stored["teja.preferences"].tileAl
 assert(next(stored["teja.appOverrides"]) == nil and next(stored["teja.titleOverrides"]) == nil,
     "reset to defaults must clear custom app and title overrides")
 
-print("Split, release, close, display resize, directional swap, native snap reservation, resize, reload, and minimum-size, external placement, multi-display, and settings rule checks passed")
+-- Send window to Desktop (new / next) and cheatsheet HUD launch.
+local spaceList, movedSpace, gotoTarget, cheatsheetArgs = {12, 13}, nil, nil, nil
+hs.spaces.spacesForScreen = function() return spaceList end
+hs.spaces.spaceType = function() return "user" end
+hs.spaces.addSpaceToScreen = function() table.insert(spaceList, 14) return true end
+hs.spaces.moveWindowToSpace = function(_, id) movedSpace = id end
+hs.spaces.gotoSpace = function(id) gotoTarget = id end
+focused = a
+urlEvents["teja-action"]("teja-action", {action = "space_next"})
+assert(movedSpace == 13 and gotoTarget == 13, "space_next must move and focus next user space")
+urlEvents["teja-action"]("teja-action", {action = "space_new"})
+assert(movedSpace == 14 and gotoTarget == 14, "space_new must create, move to, and focus new space")
+
+local origTaskNew = hs.task.new
+hs.task.new = function(bin, cb, args)
+    cheatsheetArgs = args
+    return {setInput = function(self) return self end, start = function() return true end, isRunning = function() return false end}
+end
+urlEvents["teja-action"]("teja-action", {action = "cheatsheet"})
+assert(cheatsheetArgs and cheatsheetArgs[1] == "--cheatsheet", "cheatsheet action must launch TejaSettings --cheatsheet")
+hs.task.new = origTaskNew
+
+print("Split, release, close, display resize, directional swap, native snap reservation, resize, reload, and minimum-size, external placement, multi-display, Desktop move, cheatsheet, and settings rule checks passed")

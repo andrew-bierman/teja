@@ -196,7 +196,32 @@ return function(actions, preferences, applyAppearance, helper, settingsRules, up
         }
     end
 
-    local task
+    local task, cheatsheetTask
+    local function openCheatsheet()
+        local items = {}
+        local lines = {}
+        for _, action in ipairs(actions) do
+            local chord = bindings[action[1]] or action[3]
+            table.insert(items, {id = action[1], label = action[2], chord = chord})
+            table.insert(lines, action[2] .. ": " .. (chord ~= "" and chord or "Off"))
+        end
+        if cheatsheetTask and cheatsheetTask:isRunning() then
+            cheatsheetTask:terminate()
+            cheatsheetTask = nil
+            return
+        end
+        if helper and hs.fs and hs.fs.attributes(helper, "mode") == "file" and hs.task and hs.json then
+            cheatsheetTask = hs.task.new(helper, function()
+                cheatsheetTask = nil
+            end, {"--cheatsheet"})
+            if cheatsheetTask and cheatsheetTask:setInput(hs.json.encode({shortcuts = items}) .. "\n"):start() then
+                return
+            end
+            cheatsheetTask = nil
+        end
+        hs.alert.show(table.concat(lines, "\n"), 4)
+    end
+
     local function openSettings()
         if helper and hs.fs.attributes(helper, "mode") == "file" then
             if task and task:isRunning() then
@@ -292,5 +317,5 @@ return function(actions, preferences, applyAppearance, helper, settingsRules, up
         popup:popupMenu(hs.mouse.absolutePosition())
     end
 
-    return openSettings, menuItems
+    return openSettings, menuItems, openCheatsheet
 end

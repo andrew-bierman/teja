@@ -54,30 +54,66 @@ struct Settings: Codable {
     var resetDefaults: Bool?
 }
 
+struct CheatsheetPayload: Codable {
+    let shortcuts: [Shortcut]
+}
+
 @main
 struct TejaSettings: App {
+    enum Mode {
+        case settings(Settings)
+        case cheatsheet([Shortcut])
+    }
+
     @NSApplicationDelegateAdaptor(SettingsDelegate.self) private var delegate
-    private let initial: Settings
+    private let mode: Mode
 
     init() {
-        guard let line = readLine(),
-              let settings = try? JSONDecoder().decode(Settings.self, from: Data(line.utf8)) else {
-            exit(2)
+        guard let line = readLine() else { exit(2) }
+        let data = Data(line.utf8)
+        let isCheck = CommandLine.arguments.contains("--check")
+        if CommandLine.arguments.contains("--cheatsheet") {
+            guard let payload = try? JSONDecoder().decode(CheatsheetPayload.self, from: data) else {
+                exit(2)
+            }
+            if isCheck {
+                guard let output = try? JSONEncoder().encode(payload) else { exit(2) }
+                FileHandle.standardOutput.write(output)
+                exit(0)
+            }
+            mode = .cheatsheet(payload.shortcuts)
+        } else {
+            guard let settings = try? JSONDecoder().decode(Settings.self, from: data) else {
+                exit(2)
+            }
+            if isCheck {
+                guard let output = try? JSONEncoder().encode(settings) else { exit(2) }
+                FileHandle.standardOutput.write(output)
+                exit(0)
+            }
+            mode = .settings(settings)
         }
-        if CommandLine.arguments.contains("--check") {
-            guard let output = try? JSONEncoder().encode(settings) else { exit(2) }
-            FileHandle.standardOutput.write(output)
-            exit(0)
-        }
-        initial = settings
     }
 
     var body: some Scene {
-        Window("Teja Settings", id: "teja-settings") {
-            SettingsView(initial: initial)
-                .frame(minWidth: 460, minHeight: 370)
+        Window(windowTitle, id: "teja-settings") {
+            switch mode {
+            case .settings(let initial):
+                SettingsView(initial: initial)
+                    .frame(minWidth: 460, minHeight: 370)
+            case .cheatsheet(let shortcuts):
+                CheatsheetView(shortcuts: shortcuts)
+                    .frame(minWidth: 440, minHeight: 420)
+            }
         }
         .defaultSize(width: 520, height: 540)
+    }
+
+    private var windowTitle: String {
+        switch mode {
+        case .settings: "Teja Settings"
+        case .cheatsheet: "Teja Shortcuts"
+        }
     }
 }
 
@@ -181,8 +217,56 @@ struct SettingsView: View {
         .formStyle(.grouped)
     }
 
+    private static let hyprlandPreset: [String: String] = [
+        "focus_left": "alt+h",
+        "focus_down": "alt+j",
+        "focus_up": "alt+k",
+        "focus_right": "alt+l",
+        "swap_left": "alt+shift+h",
+        "swap_down": "alt+shift+j",
+        "swap_up": "alt+shift+k",
+        "swap_right": "alt+shift+l",
+        "float": "alt+v",
+        "split": "alt+s",
+        "space_new": "alt+shift+n",
+        "space_prev": "ctrl+alt+cmd+h",
+        "space_next": "ctrl+alt+cmd+l",
+        "cheatsheet": "ctrl+alt+shift+k",
+    ]
+
+    private static let defaultPreset: [String: String] = [
+        "focus_left": "alt+left",
+        "focus_down": "alt+down",
+        "focus_up": "alt+up",
+        "focus_right": "alt+right",
+        "swap_left": "alt+shift+left",
+        "swap_down": "alt+shift+down",
+        "swap_up": "alt+shift+up",
+        "swap_right": "alt+shift+right",
+        "float": "ctrl+alt+shift+f",
+        "split": "ctrl+alt+shift+d",
+        "space_new": "ctrl+alt+shift+n",
+        "space_prev": "ctrl+alt+cmd+left",
+        "space_next": "ctrl+alt+cmd+right",
+        "cheatsheet": "ctrl+alt+shift+k",
+    ]
+
+    private func applyShortcutPreset(_ mapping: [String: String]) {
+        for index in draft.shortcuts.indices {
+            if let chord = mapping[draft.shortcuts[index].id] {
+                draft.shortcuts[index].chord = chord
+            }
+        }
+    }
+
     private var keyboard: some View {
         Form {
+            Section("Presets") {
+                HStack {
+                    Button("Default (Arrows)") { applyShortcutPreset(Self.defaultPreset) }
+                    Button("Hyprland (h/j/k/l)") { applyShortcutPreset(Self.hyprlandPreset) }
+                }
+            }
             Section {
                 ForEach($draft.shortcuts) { $shortcut in
                     TextField(shortcut.label, text: $shortcut.chord, prompt: Text("Off"))
@@ -345,5 +429,74 @@ struct SettingsView: View {
                                               Int((color.greenComponent * 255).rounded()),
                                               Int((color.blueComponent * 255).rounded()))
         }
+    }
+}
+
+struct CheatsheetView: View {
+    let shortcuts: [Shortcut]
+    @State private var query = ""
+
+    private var filtered: [Shortcut] {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return shortcuts }
+        return shortcuts.filter {
+            $0.label.localizedCaseInsensitiveContains(trimmed)
+                || $0.chord.localizedCaseInsensitiveContains(trimmed)
+        }
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass")
+                    .foregroundStyle(.secondary)
+                TextField("Filter shortcuts…", text: $query)
+                    .textFieldStyle(.plain)
+                Button("Close") { NSApp.terminate(nil) }
+                    .keyboardShortcut(.cancelAction)
+            }
+            .padding(12)
+            Divider()
+            List(filtered) { item in
+                HStack {
+                    Text(item.label)
+                    Spacer()
+                    Text(formatChord(item.chord))
+                        .font(.system(.body, design: .monospaced))
+                        .foregroundStyle(item.chord.isEmpty ? .secondary : .primary)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(
+                            RoundedRectangle(cornerRadius: 6)
+                                .fill(Color.secondary.opacity(0.14))
+                        )
+                }
+                .padding(.vertical, 2)
+            }
+            .listStyle(.inset)
+            Divider()
+            HStack {
+                Text("Press Esc to close")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Spacer()
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+        }
+    }
+
+    private func formatChord(_ chord: String) -> String {
+        let trimmed = chord.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return "Off" }
+        let symbols: [String: String] = [
+            "ctrl": "⌃", "alt": "⌥", "shift": "⇧", "cmd": "⌘",
+            "left": "←", "right": "→", "up": "↑", "down": "↓",
+        ]
+        return trimmed
+            .lowercased()
+            .split(separator: "+")
+            .map { symbols[String($0)] ?? String($0).uppercased() }
+            .joined()
     }
 }

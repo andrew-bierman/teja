@@ -2,6 +2,17 @@
 
 All notable changes to Teja are documented in this file.
 
+## v0.3.0 - 2026-12-18
+
+### Added
+- **Send window to Desktop / new Desktop:** Added shortcuts (`⌃⌥⇧N` for new Desktop, `⌃⌥⌘←` / `⌃⌥⌘→` for previous / next Desktop), menu bar item, and `teja space {new|prev|next}` CLI commands powered by `hs.spaces`.
+- **Omarchy-style Shortcuts Cheatsheet HUD:** Added `⌃⌥⇧K`, menu bar **Shortcuts cheatsheet**, and `teja cheatsheet` to open a searchable floating keybindings HUD (`TejaSettings --cheatsheet`) with `Esc` to dismiss.
+- **Hyprland (`h/j/k/l`) shortcut preset:** Added 1-click **Default (Arrows)** and **Hyprland (h/j/k/l)** preset buttons in **Settings → Shortcuts**.
+- **Reset to Defaults:** Added **Reset to Defaults** (with confirmation) in **Teja Settings.app** and the fallback menu to restore default preferences, shortcuts, and float rules.
+
+### Fixed
+- Menu bar per-app float status now uses `appEnabled(bundle)` so opt-out mode reflects the active tiling state.
+
 ## v0.2.0 - 2026-12-18
 
 ### Added

@@ -874,14 +874,86 @@ local function directional(direction, swap)
     end
 end
 
-local openSettings
+local openSettings, openCheatsheet
+local function userSpacesForScreen(screen)
+    local all = hs.spaces.spacesForScreen and hs.spaces.spacesForScreen(screen)
+    if not all then return {} end
+    local spaces = {}
+    for _, spaceId in ipairs(all) do
+        if not hs.spaces.spaceType or hs.spaces.spaceType(spaceId) == "user" then
+            table.insert(spaces, spaceId)
+        end
+    end
+    return spaces
+end
+
+local function moveWindowToDesktop(mode)
+    local window = hs.window.focusedWindow()
+    local screen = window and window:screen()
+    if not window or not screen or not hs.spaces.moveWindowToSpace then return end
+    local targetSpace, label
+    if mode == "new" then
+        if not hs.spaces.addSpaceToScreen then
+            hs.alert.show("Spaces creation is unavailable")
+            return
+        end
+        local before = {}
+        for _, spaceId in ipairs(userSpacesForScreen(screen)) do before[spaceId] = true end
+        local ok = hs.spaces.addSpaceToScreen(screen, false)
+        if ok == false then
+            hs.alert.show("Could not create a new Desktop")
+            return
+        end
+        local after = userSpacesForScreen(screen)
+        for _, spaceId in ipairs(after) do
+            if not before[spaceId] then targetSpace = spaceId; break end
+        end
+        targetSpace = targetSpace or after[#after]
+        label = "Moved window to new Desktop"
+    else
+        local spaces = userSpacesForScreen(screen)
+        local active = hs.spaces.activeSpaceOnScreen(screen)
+        if type(mode) == "number" then
+            targetSpace = spaces[mode]
+            label = "Moved window to Desktop " .. mode
+        else
+            local currentIndex
+            for index, spaceId in ipairs(spaces) do
+                if spaceId == active then currentIndex = index; break end
+            end
+            if currentIndex then
+                local nextIndex = mode == "prev" and (currentIndex - 1) or (currentIndex + 1)
+                targetSpace = spaces[nextIndex]
+                label = mode == "prev" and "Moved window to previous Desktop" or "Moved window to next Desktop"
+            end
+        end
+    end
+    if not targetSpace then
+        hs.alert.show("No target Desktop available")
+        return
+    end
+    local id = window:id()
+    hs.spaces.moveWindowToSpace(window, targetSpace)
+    if id then
+        placed[id], snappedSides[id] = nil, nil
+    end
+    previous = {}
+    if not paused then schedule() end
+    if hs.spaces.gotoSpace then hs.spaces.gotoSpace(targetSpace) end
+    hs.alert.show(label)
+end
+
 local actions = {
     {"settings", "Open Settings", "ctrl+alt+shift+o", function() openSettings() end},
+    {"cheatsheet", "Show shortcuts cheatsheet", "ctrl+alt+shift+k", function() if openCheatsheet then openCheatsheet() end end},
     {"swap", "Swap focused tile", "ctrl+alt+shift+s", swapFocused},
     {"float", "Float or tile focused window", "ctrl+alt+shift+f", toggleFloat},
     {"pause", "Pause or resume", "ctrl+alt+shift+p", togglePause},
     {"retile", "Retile this Desktop", "ctrl+alt+shift+r", retile},
     {"split", "Toggle default split direction", "ctrl+alt+shift+d", toggleSplit},
+    {"space_new", "Send window to new Desktop", "ctrl+alt+shift+n", function() moveWindowToDesktop("new") end},
+    {"space_prev", "Send window to previous Desktop", "ctrl+alt+cmd+left", function() moveWindowToDesktop("prev") end},
+    {"space_next", "Send window to next Desktop", "ctrl+alt+cmd+right", function() moveWindowToDesktop("next") end},
 }
 for _, direction in ipairs({"left", "right", "up", "down"}) do
     table.insert(actions, {"focus_" .. direction, "Focus " .. direction, "alt+" .. direction,
@@ -1011,7 +1083,7 @@ end
 
 local settingsItems
 local tileAllApps = preferences.tileAllApps
-openSettings, settingsItems = dofile(folder .. "settings.lua")(actions, preferences, function()
+openSettings, settingsItems, openCheatsheet = dofile(folder .. "settings.lua")(actions, preferences, function()
     local reloadNeeded = tileAllApps ~= preferences.tileAllApps
     tileAllApps = preferences.tileAllApps
     if stacked ~= preferences.stacked then trees = {} end
@@ -1063,13 +1135,14 @@ if menu then
     menu:setMenu(function()
         local app = hs.application.frontmostApplication()
         local bundle = app and app:bundleID()
-        local optedIn = appOverrides[bundle]
-        if optedIn == nil then optedIn = apps[bundle] ~= nil end
+        local optedIn = appEnabled(bundle)
         local items = {
             {title = "Float or tile focused window", fn = toggleFloat},
+            {title = "Send window to new Desktop", fn = function() moveWindowToDesktop("new") end},
             {title = "Retile this Desktop", fn = retile, disabled = paused},
             {title = paused and "Resume tiling" or "Pause tiling", fn = togglePause},
             {title = "-"},
+            {title = "Shortcuts cheatsheet", fn = openCheatsheet},
             {title = "Settings…", fn = openSettings},
         }
         local more = {

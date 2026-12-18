@@ -198,6 +198,11 @@ local pipeReset = assert(io.popen([[printf '%s\n' ']] .. payloadReset .. [[' | "
 local outReset = pipeReset:read("*a")
 assert(pipeReset:close() and outReset:find('"resetDefaults":false', 1, true), "TejaSettings --check failed with resetDefaults")
 
+local cheatsheetPayload = '{"shortcuts":[{"id":"cheatsheet","label":"Show shortcuts cheatsheet","chord":"ctrl+alt+shift+k"}]}'
+local pipeCheat = assert(io.popen([[printf '%s\n' ']] .. cheatsheetPayload .. [[' | ".build/Teja Settings.app/Contents/MacOS/TejaSettings" --cheatsheet --check]], "r"))
+local outCheat = pipeCheat:read("*a")
+assert(pipeCheat:close() and outCheat:find('"ctrl+alt+shift+k"', 1, true), "TejaSettings --cheatsheet --check failed")
+
 -- 8. Real bin/teja CLI & version metadata validation.
 local expectedVersion = assert(io.open("VERSION", "r")):read("*a"):match("^%s*(.-)%s*$")
 assert(os.execute("./bin/teja --help >/dev/null") == 0, "bin/teja --help must exit 0")
