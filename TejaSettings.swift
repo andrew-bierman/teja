@@ -304,14 +304,14 @@ struct SettingsView: View {
                             Button(rule.name) { selectedApp = rule.id }
                                 .buttonStyle(.plain)
                             Spacer()
-                            Button(optOut ? "Tile" : "Float") {
+                            Button("Remove") {
                                 if let i = draft.rules.firstIndex(where: { $0.id == rule.id }) {
                                     draft.rules[i].enabled = optOut
                                     selectedApp = rule.id
                                 }
                             }
-                            .buttonStyle(.borderless)
-                            .foregroundStyle(.secondary)
+                            .controlSize(.small)
+                            .help(optOut ? "Stop ignoring \(rule.name) and tile it" : "Stop tiling \(rule.name)")
                         }
                     }
                 }
