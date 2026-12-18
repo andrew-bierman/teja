@@ -1,14 +1,26 @@
-# Teja
+<div align="center">
+  <img src="assets/teja-icon.png" alt="Teja icon" width="84" />
+  <h1>Teja</h1>
+  <p>Opt-in macOS window tiler built on Hammerspoon and SwiftUI.</p>
+  <p>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT License" /></a>
+    <img src="https://img.shields.io/badge/macOS-Hammerspoon%20%2B%20SwiftUI-orange.svg" alt="macOS Hammerspoon + SwiftUI" />
+  </p>
+</div>
 
-<p><img src="assets/teja-icon.png" alt="Teja icon" width="84" /></p>
-
-Teja is an opt-in macOS tiler that uses Hammerspoon for window control and a SwiftUI window for preferences. Open **Teja → Settings** to manage shortcuts, layouts, snap behavior, and float rules.
+Teja brings automatic tiling to macOS without replacing Spaces, disabling SIP, or fighting the apps you want left alone. Open **Teja → Settings…** for shortcuts, layout spacing, snap behavior, and float rules.
 
 ![Teja tiling layout](assets/teja-hero.jpg)
 
 ![Teja Settings](assets/teja-settings.jpg)
 
-## Quick Install
+## Why Teja
+
+- **Works with native macOS:** Uses standard macOS Desktops/Spaces and plays nicely with native macOS screen-edge snaps, Tinycast, Rectangle, and the Window menu.
+- **Opt-in by app and 1-click float rules:** Only watches opted-in apps (Terminal, Ghostty, and Chrome by default), excludes Chrome Google Meet / Zoom Meeting windows out of the box, and lets you float any focused window title in one click from the menu bar or Settings.
+- **Lightweight and native:** A small Lua engine inside Hammerspoon paired with a native SwiftUI settings window.
+
+## Install
 
 Requires [Hammerspoon](https://www.hammerspoon.org/) and macOS Command Line Tools (`xcode-select --install`).
 
@@ -18,30 +30,44 @@ cd teja
 sh install.sh
 ```
 
-Grant Hammerspoon **Accessibility** permission in **System Settings → Privacy & Security → Accessibility**, then launch or reload Hammerspoon.
+`install.sh` builds and signs `Teja Settings.app`, links `~/.local/bin/teja`, and adds `dofile("/path/to/teja/init.lua")` to `~/.hammerspoon/init.lua` if it is not already there.
 
-## Use Teja
+Grant Hammerspoon **Accessibility** permission in **System Settings → Privacy & Security → Accessibility**, then launch or reload Hammerspoon (`teja reload`).
 
-- Drag into the center of another tile to swap. Drop near an edge of that tile to split it.
-- Drag a shared boundary to resize both tiles when **Resize adjacent tiles** is enabled.
-- Snap a window to a screen edge or corner with macOS. With **Retile around macOS snaps** enabled, the rest of the grid uses the available space.
-- Place a window with Tinycast, Rectangle, or the Window menu and Teja keeps it there, tiling the rest around it the same way. **Retile this Desktop** brings it back into the grid.
-- Use **Float or tile focused window** for an exception, and **Retile this Desktop** to reclaim manually positioned windows. The menu shows why the focused window is floating.
-- If an app cannot fit in its tile, Teja can try an existing larger slot, replan the grid when needed, or float the window if it still cannot fit. Turn this behavior off in Layout settings if an app adjusts its size in a way you prefer.
+## Using Teja
 
-**Teja → More → Diagnostics** can log window decisions and copy the recent trace. The trace leaves window titles out.
+- **Swap or split:** Drag a window into the center of another tile to swap, or drop near an edge of that tile to split it.
+- **Resize:** Drag a shared boundary to resize both tiles when **Resize adjacent tiles** is enabled.
+- **Native snaps & external placement:** Snap a window to a screen edge or corner with macOS, or place it with Tinycast, Rectangle, or the Window menu. Teja keeps that window where you put it and tiles the rest around it when **Retile around macOS snaps** is enabled.
+- **Float exceptions:** Use **Float or tile focused window** for a single window, or **Retile this Desktop** to reclaim manually positioned windows. The menu shows why the focused window is floating.
+- **Title & app rules:** Under **Teja → Float rules for \<App\>**, click **Always float “\<title\>”** to exclude the focused window's title in one click, or **Add title phrase…** (pre-filled with the current title) to match a substring. The same 1-click **Float windows with this title** button and popup size limits live in **Settings → Float Rules**. Turning on a new app reloads Hammerspoon so it starts watching it.
+- **Minimum window sizes:** If an app cannot shrink to fit its tile, Teja can try a larger slot, replan the grid, or float the window if it still cannot fit.
+- **Diagnostics:** **Teja → More → Diagnostics** logs window decisions and copies a recent trace (with window titles omitted).
 
-Default directional shortcuts are Option–Arrow to focus and Option–Shift–Arrow to swap. Remap them in **Shortcuts** if they interfere with text navigation. **Move animation** is optional and applies to same-size moves.
+## Default Shortcuts
 
-App participation, title excerpts, and popup dimensions are editable under **Float Rules**. The default opt-in apps are Terminal, Ghostty, and Chrome. Chrome’s default rules exclude Google Meet and Zoom Meeting titles. Teja only watches opted-in apps, so turning on a new app reloads Hammerspoon to start watching it.
+All shortcuts can be remapped or cleared in **Teja → Settings… → Shortcuts**.
 
-## CLI and Tinycast
+| Action | Default |
+| --- | --- |
+| Focus left / right / up / down | `⌥ + Arrow` |
+| Swap left / right / up / down | `⌥⇧ + Arrow` |
+| Open Settings | `⌃⌥⇧O` |
+| Float or tile focused window | `⌃⌥⇧F` |
+| Retile this Desktop | `⌃⌥⇧R` |
+| Pause or resume tiling | `⌃⌥⇧P` |
+| Swap focused tile | `⌃⌥⇧S` |
+| Toggle default split direction | `⌃⌥⇧D` |
 
-Run `teja --help` (or `bin/teja --help`) for terminal actions (`focus`, `swap`, `float`, `retile`, `pause`, `resume`, `split`, `settings`, `reload`). For Tinycast, enable **Custom Commands**, then choose **Settings → Commands → Import Raycast Scripts** and select [integrations/tinycast](integrations/tinycast). The pack adds searchable actions including **Pause Teja**, **Resume Teja**, **Teja Toggle Focused Window Floating**, and **Teja Retile This Desktop**. Shortcut assignment is optional. The commands use the running Teja engine and can be imported again to pick up new commands.
+## CLI & Tinycast
+
+Run `teja --help` (or `bin/teja --help`) for terminal actions (`focus`, `swap`, `float`, `retile`, `pause`, `resume`, `toggle-pause`, `split`, `settings`, `reload`).
+
+For Tinycast, enable **Custom Commands**, then choose **Settings → Commands → Import Raycast Scripts** and select [integrations/tinycast](integrations/tinycast). The pack adds searchable actions including **Pause Teja**, **Resume Teja**, **Teja Toggle Focused Window Floating**, and **Teja Retile This Desktop**.
 
 ## Development
 
-The settings helper builds with the installed macOS Swift toolchain.
+The icon generator and settings helper build with the macOS Swift toolchain:
 
 ```sh
 sh build-icon.sh
@@ -53,8 +79,19 @@ luajit settings.lua
 luajit test.lua
 ```
 
-Hammerspoon needs Accessibility permission and a one-time `dofile("/path/to/teja/init.lua")` in its startup config. Once loaded, use the Teja menu for day-to-day controls. The SwiftUI helper runs when Settings is open. The quick settings menu works without a built helper.
+- `layout.lua` — layout math and split trees
+- `rules.lua` — window exclusion rules
+- `session.lua` — layout state snapshots across Hammerspoon reloads (within the same process)
+- `runtime.lua` — window observation, placement, and menu bar controls
+- `settings.lua` — preference validation shared with `TejaSettings.swift`
+- `TejaIcon.swift` — generates the foreground mark, app icon, and `.icns`
 
-`layout.lua` computes layouts and edits split trees. `rules.lua` classifies windows. `session.lua` snapshots layout state for a Hammerspoon config reload. `runtime.lua` owns window observation and placement. `settings.lua` validates and saves preferences shared with the SwiftUI helper.
+## Uninstall
 
-Layout restoration covers reloads in the same Hammerspoon process. Window IDs are session-local.
+1. Remove the `dofile(".../teja/init.lua")` line from `~/.hammerspoon/init.lua` and reload Hammerspoon.
+2. Remove the CLI symlink: `rm -f ~/.local/bin/teja`.
+3. Delete your cloned `teja` directory.
+
+## License
+
+[MIT](LICENSE)
