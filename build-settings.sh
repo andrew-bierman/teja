@@ -4,6 +4,8 @@ cd "$(dirname "$0")"
 app=".build/Teja Settings.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" .build/tmp .build/module-cache
 cp Settings-Info.plist "$app/Contents/Info.plist"
+version="$(tr -d '[:space:]' < VERSION)"
+/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $version" -c "Set :CFBundleVersion $version" "$app/Contents/Info.plist"
 sh build-icon.sh --icns "$app/Contents/Resources/AppIcon.icns"
 TMPDIR="$PWD/.build/tmp" nice -n 10 xcrun swiftc -j 2 \
     -module-cache-path "$PWD/.build/module-cache" -parse-as-library TejaSettings.swift \

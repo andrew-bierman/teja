@@ -169,15 +169,44 @@ struct SettingsView: View {
     }
 
     private var rules: some View {
-        Form {
+        let optOut = draft.preferences.tileAllApps
+        let listRules = draft.rules.filter { optOut ? !$0.enabled : $0.enabled }
+        return Form {
             Section {
-                Toggle("Tile all apps by default", isOn: $draft.preferences.tileAllApps)
-            } header: {
-                Text("Default")
+                Picker("Mode", selection: $draft.preferences.tileAllApps) {
+                    Text("Tile all apps").tag(true)
+                    Text("Only chosen apps").tag(false)
+                }
+                .pickerStyle(.segmented)
             } footer: {
-                Text(draft.preferences.tileAllApps
-                     ? "Regular apps tile automatically while built-in utilities and meeting apps stay floated. Use per-app rules below to override."
-                     : "Only apps enabled below will tile. Turn on \"Tile all apps by default\" to tile every regular app automatically.")
+                Text(optOut
+                     ? "Tiles every regular app except the ignored list below and built-in utilities."
+                     : "Only tiles the apps listed below; everything else stays floating.")
+            }
+            Section(optOut ? "Ignored apps" : "Tiled apps") {
+                if listRules.isEmpty {
+                    Text(optOut ? "No ignored apps yet." : "No tiled apps selected.")
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(listRules) { rule in
+                        HStack {
+                            Button(rule.name) { selectedApp = rule.id }
+                                .buttonStyle(.plain)
+                            Spacer()
+                            Button(optOut ? "Tile" : "Float") {
+                                if let i = draft.rules.firstIndex(where: { $0.id == rule.id }) {
+                                    draft.rules[i].enabled = optOut
+                                    selectedApp = rule.id
+                                }
+                            }
+                            .buttonStyle(.borderless)
+                            .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                Button(optOut ? "+ Ignore App…" : "+ Tile App…") {
+                    addApplication(defaultEnabled: !optOut)
+                }
             }
             Section("Focused window") {
                 Text(draft.focusedStatus)
@@ -201,12 +230,14 @@ struct SettingsView: View {
                 Stepper("New window grace: \(draft.preferences.titleDelay) ms",
                         value: $draft.preferences.titleDelay, in: 0...3000, step: 50)
             }
-            Section("Application") {
+            Section("Per-app window rules") {
                 HStack {
                     Picker("App", selection: $selectedApp) {
                         ForEach(draft.rules) { rule in Text(rule.name).tag(Optional(rule.id)) }
                     }
-                    Button("Add App…", action: addApplication)
+                    Button("Add App…") {
+                        addApplication(defaultEnabled: !optOut)
+                    }
                 }
                 if let index = draft.rules.firstIndex(where: { $0.id == selectedApp }) {
                     Toggle("Tile this app", isOn: $draft.rules[index].enabled)
@@ -226,21 +257,13 @@ struct SettingsView: View {
         .formStyle(.grouped)
     }
 
-    private func addApplication() {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.applicationBundle]
-        panel.directoryURL = URL(fileURLWithPath: "/Applications")
-        panel.canChooseFiles = true
-        panel.canChooseDirectories = false
-        panel.allowsMultipleSelection = false
-        panel.message = "Choose an application to configure in Teja."
-        guard panel.runModal() == .OK,
-              let url = panel.url,
-              let bundleId = Bundle(url: url)?.bundleIdentifier,
+    private func addApplicationURL(_ url: URL, defaultEnabled: Bool) {
+        guard let bundleId = Bundle(url: url)?.bundleIdentifier,
               !bundleId.isEmpty else {
             return
         }
-        if draft.rules.contains(where: { $0.id == bundleId }) {
+        if let existing = draft.rules.firstIndex(where: { $0.id == bundleId }) {
+            draft.rules[existing].enabled = defaultEnabled
             selectedApp = bundleId
             return
         }
@@ -249,7 +272,7 @@ struct SettingsView: View {
         draft.rules.append(AppRule(
             id: bundleId,
             name: name.isEmpty ? bundleId : name,
-            enabled: true,
+            enabled: defaultEnabled,
             titles: "",
             small: false,
             width: 520,
@@ -257,6 +280,26 @@ struct SettingsView: View {
         ))
         draft.rules.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
         selectedApp = bundleId
+    }
+
+    private func addApplication(defaultEnabled: Bool) {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.applicationBundle]
+        panel.directoryURL = URL(fileURLWithPath: "/Applications")
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.message = "Choose an application to configure in Teja."
+        NSApp.activate()
+        if let window = NSApp.keyWindow {
+            panel.beginSheetModal(for: window) { response in
+                if response == .OK, let url = panel.url {
+                    addApplicationURL(url, defaultEnabled: defaultEnabled)
+                }
+            }
+        } else if panel.runModal() == .OK, let url = panel.url {
+            addApplicationURL(url, defaultEnabled: defaultEnabled)
+        }
     }
 
     private var opacity: Binding<Double> {

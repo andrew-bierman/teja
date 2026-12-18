@@ -24,6 +24,15 @@ Teja brings automatic tiling to macOS without replacing Spaces, disabling SIP, o
 
 Requires [Hammerspoon](https://www.hammerspoon.org/) and macOS Command Line Tools (`xcode-select --install`).
 
+### Homebrew (recommended)
+
+```sh
+brew install andrew-bierman/tap/teja
+printf '\ndofile("%s/libexec/init.lua")\n' "$(brew --prefix teja)" >> ~/.hammerspoon/init.lua
+```
+
+### From source
+
 ```sh
 git clone https://github.com/andrew-bierman/teja.git
 cd teja

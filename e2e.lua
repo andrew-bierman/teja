@@ -193,8 +193,16 @@ assert(out:find('"focusedApp":"com.mitchellh.ghostty"', 1, true), "TejaSettings 
 assert(out:find('"focusedTitle":"zsh"', 1, true), "TejaSettings output missing focusedTitle")
 assert(out:find('"tileAllApps":true', 1, true), "TejaSettings output missing tileAllApps")
 
--- 8. Real bin/teja CLI validation.
+-- 8. Real bin/teja CLI & version metadata validation.
+local expectedVersion = assert(io.open("VERSION", "r")):read("*a"):match("^%s*(.-)%s*$")
 assert(os.execute("./bin/teja --help >/dev/null") == 0, "bin/teja --help must exit 0")
+local verPipe = assert(io.popen("./bin/teja --version", "r"))
+local verOut = verPipe:read("*a"):match("^%s*(.-)%s*$")
+assert(verPipe:close(), "bin/teja --version must exit 0")
+assert(verOut == ("teja " .. expectedVersion), "bin/teja --version mismatch: " .. tostring(verOut))
+local plistPipe = assert(io.popen('/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" ".build/Teja Settings.app/Contents/Info.plist"', "r"))
+local plistVer = plistPipe:read("*a"):match("^%s*(.-)%s*$")
+assert(plistPipe:close() and plistVer == expectedVersion, "Teja Settings.app CFBundleShortVersionString mismatch")
 assert(os.execute("./bin/teja invalid-subcommand 2>/dev/null") ~= 0, "bin/teja invalid subcommand must exit non-zero")
 
 print("E2E passed: tiling, swap, float drag, external placement, one-click title float, multi-display, reload, TejaSettings --check, and bin/teja CLI")
