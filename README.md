@@ -61,6 +61,10 @@ All shortcuts can be remapped or cleared in **Teja → Settings… → Shortcuts
 | --- | --- |
 | Focus left / right / up / down | `⌥ + Arrow` |
 | Swap left / right / up / down | `⌥⇧ + Arrow` |
+| Snap left / right / up / down | `⌃⌥ + Arrow` |
+| Maximize / center window | `⌃⌥↩` / `⌃⌥C` |
+| Move window to next display | `⌃⌥⇧M` |
+| Send window to Desktop 1–5 | `⌥⇧1` – `⌥⇧5` |
 | Send window to new Desktop | `⌃⌥⇧N` |
 | Send window to prev / next Desktop | `⌃⌥⌘←` / `⌃⌥⌘→` |
 | Shortcuts cheatsheet HUD | `⌃⌥⇧K` |
@@ -71,11 +75,11 @@ All shortcuts can be remapped or cleared in **Teja → Settings… → Shortcuts
 | Swap focused tile | `⌃⌥⇧S` |
 | Toggle default split direction | `⌃⌥⇧D` |
 
-Switch between **Default (Arrows)** and **Hyprland (`h/j/k/l`)** presets or reset everything with **Reset to Defaults** in **Teja → Settings…**.
+Switch between **Default (Arrows)**, **Omarchy** (including `⌥1`–`⌥5` Desktop switching, `⌥F` maximize, `⌥T` float, `⌥K` cheatsheet), and **Hyprland (`h/j/k/l`)** presets or reset everything with **Reset to Defaults** in **Teja → Settings…**.
 
 ## CLI & Tinycast
 
-Run `teja --help` (or `bin/teja --help`) for terminal actions (`focus`, `swap`, `space {new|prev|next}`, `float`, `retile`, `pause`, `resume`, `toggle-pause`, `split`, `settings`, `cheatsheet`, `reload`, `--version`).
+Run `teja --help` (or `bin/teja --help`) for terminal actions (`focus`, `swap`, `snap`, `space`, `goto`, `display-next`, `float`, `retile`, `pause`, `resume`, `toggle-pause`, `split`, `settings`, `cheatsheet`, `reload`, `--version`).
 
 For Tinycast, enable **Custom Commands**, then choose **Settings → Commands → Import Raycast Scripts** and select [integrations/tinycast](integrations/tinycast). The pack adds searchable actions including **Pause Teja**, **Resume Teja**, **Teja Toggle Focused Window Floating**, and **Teja Retile This Desktop**.
 

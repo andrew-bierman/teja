@@ -388,8 +388,33 @@ hs.spaces.gotoSpace = function(id) gotoTarget = id end
 focused = a
 urlEvents["teja-action"]("teja-action", {action = "space_next"})
 assert(movedSpace == 13 and gotoTarget == 13, "space_next must move and focus next user space")
+urlEvents["teja-action"]("teja-action", {action = "space_2"})
+assert(movedSpace == 13 and gotoTarget == 13, "space_2 must move and focus Desktop 2")
+urlEvents["teja-action"]("teja-action", {action = "goto_space_1"})
+assert(gotoTarget == 12, "goto_space_1 must switch to Desktop 1")
 urlEvents["teja-action"]("teja-action", {action = "space_new"})
 assert(movedSpace == 14 and gotoTarget == 14, "space_new must create, move to, and focus new space")
+
+-- Snap window left half / maximize and move window to next display.
+a.display = screen
+b.display = screen
+focused = a
+urlEvents["teja-action"]("teja-action", {action = "snap_left"})
+pending()
+assert(a.rect.x == 0 and a.rect.w < 700 and b.rect.x > a.rect.w,
+    "snap_left must snap focused window to left half while remaining window tiles around it")
+urlEvents["teja-action"]("teja-action", {action = "snap_maximize"})
+pending()
+assert(a.rect.w == area.w and a.rect.h == area.h, "snap_maximize must fill screen area")
+
+local secondDisplay = {id = function() return 2 end, frame = function() return {x = 1200, y = 0, w = 800, h = 600} end,
+    fullFrame = function() return {x = 1200, y = 0, w = 800, h = 600} end}
+hs.screen = {allScreens = function() return {screen, secondDisplay} end, mainScreen = function() return screen end}
+function a:moveToScreen(target) self.display = target end
+urlEvents["teja-action"]("teja-action", {action = "display_next"})
+pending()
+assert(a.display == secondDisplay and a.rect.x == 1200 and a.rect.w == 800,
+    "display_next must move focused window to next display and tile it there")
 
 local origTaskNew = hs.task.new
 hs.task.new = function(bin, cb, args)

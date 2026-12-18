@@ -943,6 +943,84 @@ local function moveWindowToDesktop(mode)
     hs.alert.show(label)
 end
 
+local function switchDesktop(index)
+    local window = hs.window.focusedWindow()
+    local screen = (window and window:screen()) or (hs.screen and hs.screen.mainScreen and hs.screen.mainScreen())
+    if not screen or not hs.spaces.gotoSpace then return end
+    local targetSpace = userSpacesForScreen(screen)[index]
+    if not targetSpace then
+        hs.alert.show("Desktop " .. index .. " does not exist")
+        return
+    end
+    hs.spaces.gotoSpace(targetSpace)
+end
+
+local function snapWindow(position)
+    local window = hs.window.focusedWindow()
+    local screen = window and window:screen()
+    if not window or not screen or not eligible(window) then return end
+    local id = window:id()
+    local frame, pad = screen:frame(), preferences.padding or 0
+    local area = {x = frame.x + pad, y = frame.y + pad, w = frame.w - pad * 2, h = frame.h - pad * 2}
+    local gap = preferences.gap or 0
+    local halfW = math.floor((area.w - gap) / 2)
+    local halfH = math.floor((area.h - gap) / 2)
+    local target
+    if position == "left" then
+        target = {x = area.x, y = area.y, w = halfW, h = area.h}
+    elseif position == "right" then
+        target = {x = area.x + area.w - halfW, y = area.y, w = halfW, h = area.h}
+    elseif position == "up" then
+        target = {x = area.x, y = area.y, w = area.w, h = halfH}
+    elseif position == "down" then
+        target = {x = area.x, y = area.y + area.h - halfH, w = area.w, h = halfH}
+    elseif position == "maximize" then
+        target = {x = area.x, y = area.y, w = area.w, h = area.h}
+    elseif position == "center" then
+        local w, h = math.floor(area.w * 0.7), math.floor(area.h * 0.76)
+        target = {x = area.x + math.floor((area.w - w) / 2), y = area.y + math.floor((area.h - h) / 2), w = w, h = h}
+    end
+    if not target then return end
+    floated[id] = "manual"
+    snappedSides[id] = (position == "left" or position == "right" or position == "up" or position == "down") and position or nil
+    selfMovedAt[id] = hs.timer.absoluteTime()
+    window:setFrame(target, placementDuration(window:frame(), target))
+    remember(window, screen)
+    previous[screen:id()] = nil
+    if not paused then schedule() end
+end
+
+local function moveWindowToNextDisplay()
+    local window = hs.window.focusedWindow()
+    local screen = window and window:screen()
+    if not window or not screen or not hs.screen or not hs.screen.allScreens then return end
+    local screens = hs.screen.allScreens()
+    if #screens < 2 then
+        hs.alert.show("Only one display connected")
+        return
+    end
+    local nextScreen
+    for index, candidate in ipairs(screens) do
+        if candidate:id() == screen:id() then
+            nextScreen = screens[(index % #screens) + 1]
+            break
+        end
+    end
+    if not nextScreen then return end
+    local id = window:id()
+    selfMovedAt[id] = hs.timer.absoluteTime()
+    if window.moveToScreen then
+        window:moveToScreen(nextScreen, false, true)
+    else
+        local frame, pad = nextScreen:frame(), preferences.padding or 0
+        local area = {x = frame.x + pad, y = frame.y + pad, w = frame.w - pad * 2, h = frame.h - pad * 2}
+        window:setFrame(area, placementDuration(window:frame(), area))
+    end
+    floated[id], placed[id], snappedSides[id] = nil, nil, nil
+    previous = {}
+    if not paused then schedule() end
+end
+
 local actions = {
     {"settings", "Open Settings", "ctrl+alt+shift+o", function() openSettings() end},
     {"cheatsheet", "Show shortcuts cheatsheet", "ctrl+alt+shift+k", function() if openCheatsheet then openCheatsheet() end end},
@@ -951,6 +1029,13 @@ local actions = {
     {"pause", "Pause or resume", "ctrl+alt+shift+p", togglePause},
     {"retile", "Retile this Desktop", "ctrl+alt+shift+r", retile},
     {"split", "Toggle default split direction", "ctrl+alt+shift+d", toggleSplit},
+    {"snap_left", "Snap window left half", "ctrl+alt+left", function() snapWindow("left") end},
+    {"snap_right", "Snap window right half", "ctrl+alt+right", function() snapWindow("right") end},
+    {"snap_up", "Snap window top half", "ctrl+alt+up", function() snapWindow("up") end},
+    {"snap_down", "Snap window bottom half", "ctrl+alt+down", function() snapWindow("down") end},
+    {"snap_maximize", "Maximize window", "ctrl+alt+return", function() snapWindow("maximize") end},
+    {"snap_center", "Center window", "ctrl+alt+c", function() snapWindow("center") end},
+    {"display_next", "Move window to next display", "ctrl+alt+shift+m", moveWindowToNextDisplay},
     {"space_new", "Send window to new Desktop", "ctrl+alt+shift+n", function() moveWindowToDesktop("new") end},
     {"space_prev", "Send window to previous Desktop", "ctrl+alt+cmd+left", function() moveWindowToDesktop("prev") end},
     {"space_next", "Send window to next Desktop", "ctrl+alt+cmd+right", function() moveWindowToDesktop("next") end},
@@ -960,6 +1045,12 @@ for _, direction in ipairs({"left", "right", "up", "down"}) do
         function() directional(direction, false) end, "ctrl+alt+" .. direction})
     table.insert(actions, {"swap_" .. direction, "Swap " .. direction, "alt+shift+" .. direction,
         function() directional(direction, true) end, "ctrl+alt+shift+" .. direction})
+end
+for index = 1, 5 do
+    table.insert(actions, {"goto_space_" .. index, "Switch to Desktop " .. index, "",
+        function() switchDesktop(index) end})
+    table.insert(actions, {"space_" .. index, "Send window to Desktop " .. index, "alt+shift+" .. index,
+        function() moveWindowToDesktop(index) end})
 end
 
 local function applyAppearance()

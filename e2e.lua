@@ -205,7 +205,10 @@ assert(pipeCheat:close() and outCheat:find('"ctrl+alt+shift+k"', 1, true), "Teja
 
 -- 8. Real bin/teja CLI & version metadata validation.
 local expectedVersion = assert(io.open("VERSION", "r")):read("*a"):match("^%s*(.-)%s*$")
-assert(os.execute("./bin/teja --help >/dev/null") == 0, "bin/teja --help must exit 0")
+local helpPipe = assert(io.popen("./bin/teja --help", "r"))
+local helpOut = helpPipe:read("*a")
+assert(helpPipe:close() and helpOut:find("snap", 1, true) and helpOut:find("goto", 1, true),
+    "bin/teja --help must list snap and goto")
 local verPipe = assert(io.popen("./bin/teja --version", "r"))
 local verOut = verPipe:read("*a"):match("^%s*(.-)%s*$")
 assert(verPipe:close(), "bin/teja --version must exit 0")

@@ -4,8 +4,10 @@ usage() {
     printf '%s\n' \
         'Usage: teja focus {left|right|up|down}' \
         '       teja swap [left|right|up|down]' \
-        '       teja space {new|prev|next}' \
-        '       teja {float|retile|pause|resume|toggle-pause|split|settings|cheatsheet|reload}' \
+        '       teja snap {left|right|up|down|maximize|center}' \
+        '       teja space {1|2|3|4|5|new|prev|next}' \
+        '       teja goto {1|2|3|4|5}' \
+        '       teja {display-next|float|retile|pause|resume|toggle-pause|split|settings|cheatsheet|reload}' \
         '       teja --version'
 }
 
@@ -23,8 +25,14 @@ resolve_root() {
 }
 
 case "${1-}:${2-}:$#" in
-    focus:left:2|focus:right:2|focus:up:2|focus:down:2|swap:left:2|swap:right:2|swap:up:2|swap:down:2|space:new:2|space:prev:2|space:next:2)
+    focus:left:2|focus:right:2|focus:up:2|focus:down:2|swap:left:2|swap:right:2|swap:up:2|swap:down:2|snap:left:2|snap:right:2|snap:up:2|snap:down:2|snap:maximize:2|snap:center:2|space:1:2|space:2:2|space:3:2|space:4:2|space:5:2|space:new:2|space:prev:2|space:next:2)
         action="${1}_${2}"
+        ;;
+    goto:1:2|goto:2:2|goto:3:2|goto:4:2|goto:5:2)
+        action="goto_space_${2}"
+        ;;
+    display-next::1)
+        action=display_next
         ;;
     swap::1|float::1|retile::1|split::1|settings::1|cheatsheet::1|resume::1|reload::1)
         action="$1"
