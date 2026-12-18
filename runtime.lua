@@ -13,8 +13,10 @@ for _, name in ipairs({"preferences", "shortcuts", "session", "appOverrides", "t
     end
 end
 
-local preferences = {gap = 8, padding = 0, stacked = false, color = "#59b8ff", opacity = 20, preview = true, titleDelay = 650, retileNativeSnap = true, autoFloatManual = false, resizeNeighbors = true,
+local defaultPreferences = {gap = 8, padding = 0, stacked = false, color = "#59b8ff", opacity = 20, preview = true, titleDelay = 650, retileNativeSnap = true, autoFloatManual = false, resizeNeighbors = true,
     fitOversize = true, floatOversize = true, restoreLayouts = true, retileOnDisplayChange = true, tileAllApps = true, diagnostics = false, animationMs = 0}
+local preferences = {}
+for key, value in pairs(defaultPreferences) do preferences[key] = value end
 for key, value in pairs(hs.settings.get("teja.preferences") or {}) do preferences[key] = value end
 
 -- Keys are opted-in bundle IDs. Values are case-insensitive title fragments to skip.
@@ -917,9 +919,11 @@ local function addTitleRule(bundle, text)
 end
 
 local function settingsRules()
-    local names = {["com.apple.Terminal"] = "Terminal", ["com.mitchellh.ghostty"] = "Ghostty",
+    local builtinNames = {["com.apple.Terminal"] = "Terminal", ["com.mitchellh.ghostty"] = "Ghostty",
         ["com.google.Chrome"] = "Google Chrome", ["com.microsoft.teams2"] = "Microsoft Teams",
         ["us.zoom.xos"] = "Zoom", ["com.granola.app"] = "Granola", ["com.electron.wispr-flow"] = "Wispr Flow"}
+    local defaultNames, names = {}, {}
+    for id, name in pairs(builtinNames) do defaultNames[id], names[id] = name, name end
     for _, map in ipairs({appOverrides, titleOverrides, popupSizes}) do
         for id in pairs(map) do
             names[id] = names[id] or (hs.application.nameForBundleID and hs.application.nameForBundleID(id)) or id
@@ -927,20 +931,27 @@ local function settingsRules()
     end
     for _, app in ipairs(hs.application.runningApplications()) do
         local id = app:kind() == 1 and app:bundleID()
-        if id and id ~= "org.hammerspoon.Hammerspoon" and id ~= "local.teja.settings" then names[id] = app:name() end
+        if id and id ~= "org.hammerspoon.Hammerspoon" and id ~= "local.teja.settings" then
+            defaultNames[id], names[id] = app:name(), app:name()
+        end
     end
-    local rows = {}
+    local rows, defaultRows = {}, {}
     for id, name in pairs(names) do
         local popup = popupSizes[id]
         table.insert(rows, {id=id, name=name, enabled=appEnabled(id), titles=table.concat(titleRules(id), "\n"),
             small=popup ~= nil, width=popup and popup.w or 520, height=popup and popup.h or 400})
     end
+    for id, name in pairs(defaultNames) do
+        table.insert(defaultRows, {id=id, name=name, enabled=not defaultFloatedApps[id],
+            titles=table.concat(apps[id] or {}, "\n"), small=false, width=520, height=400})
+    end
     table.sort(rows, function(a,b) return a.name:lower() < b.name:lower() end)
+    table.sort(defaultRows, function(a,b) return a.name:lower() < b.name:lower() end)
     local focused = hs.window.focusedWindow()
     local focusedApp = focused and focused:application()
     local focusedBundle = focusedApp and focusedApp:bundleID()
     local focusedTitle = focused and (focused:title() or ""):match("^%s*(.-)%s*$") or ""
-    return rows, windowStatus(focused), focusedBundle, focusedTitle
+    return rows, windowStatus(focused), focusedBundle, focusedTitle, defaultRows
 end
 
 local function parseTitleLines(text)
@@ -952,8 +963,11 @@ local function parseTitleLines(text)
     return titles
 end
 
-local function updateRules(rows, initial)
-    local original, newlyTiled = {}, false
+local function updateRules(rows, initial, reset)
+    if reset then
+        appOverrides, titleOverrides, popupSizes = {}, {}, {}
+    end
+    local original, newlyTiled = {}, reset == true
     for _, row in ipairs(initial) do original[row.id] = row end
     for _, row in ipairs(rows) do
         local before = type(row) == "table" and original[row.id]
@@ -1011,7 +1025,7 @@ openSettings, settingsItems = dofile(folder .. "settings.lua")(actions, preferen
     previous = {}
     if not paused then reflow() end
     if reloadNeeded and hs.reload then hs.timer.doAfter(0, hs.reload) end
-end, folder .. ".build/Teja Settings.app/Contents/MacOS/TejaSettings", settingsRules, updateRules)
+end, folder .. ".build/Teja Settings.app/Contents/MacOS/TejaSettings", settingsRules, updateRules, defaultPreferences)
 applyAppearance()
 if hs.urlevent then
     local commandActions = {

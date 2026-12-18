@@ -37,6 +37,12 @@ struct AppRule: Codable, Identifiable {
     var height: Int
 }
 
+struct Defaults: Codable {
+    let preferences: Preferences
+    let shortcuts: [Shortcut]
+    let rules: [AppRule]
+}
+
 struct Settings: Codable {
     var preferences: Preferences
     var shortcuts: [Shortcut]
@@ -44,6 +50,8 @@ struct Settings: Codable {
     let focusedStatus: String
     let focusedApp: String?
     let focusedTitle: String?
+    let defaults: Defaults?
+    var resetDefaults: Bool?
 }
 
 @main
@@ -85,6 +93,7 @@ final class SettingsDelegate: NSObject, NSApplicationDelegate {
 struct SettingsView: View {
     @State private var draft: Settings
     @State private var selectedApp: String?
+    @State private var showResetAlert = false
 
     init(initial: Settings) {
         // Each settings process opens one editing session from Hammerspoon's current settings.
@@ -104,6 +113,9 @@ struct SettingsView: View {
             }
             Divider()
             HStack {
+                if draft.defaults != nil {
+                    Button("Reset to Defaults") { showResetAlert = true }
+                }
                 Spacer()
                 Button("Cancel") { NSApp.terminate(nil) }
                     .keyboardShortcut(.cancelAction)
@@ -115,6 +127,21 @@ struct SettingsView: View {
                 .keyboardShortcut(.defaultAction)
             }
             .padding(14)
+        }
+        .alert("Reset all settings to defaults?", isPresented: $showResetAlert) {
+            Button("Reset", role: .destructive) {
+                guard let defaults = draft.defaults else { return }
+                draft.preferences = defaults.preferences
+                draft.shortcuts = defaults.shortcuts
+                draft.rules = defaults.rules
+                draft.resetDefaults = true
+                if !draft.rules.contains(where: { $0.id == selectedApp }) {
+                    selectedApp = draft.rules.first?.id
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Layout, shortcuts, and float rules will reset when you click Apply.")
         }
     }
 

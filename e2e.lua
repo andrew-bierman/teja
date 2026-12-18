@@ -182,7 +182,7 @@ dofile("./init.lua")
 pending()
 assert(t1.rect.x == 1440 and t1.rect.w == 1080, "second display layout must survive reload")
 
--- 7. Real compiled TejaSettings Swift binary --check round-trip.
+-- 7. Real compiled TejaSettings Swift binary --check round-trip (omitted & explicit resetDefaults).
 local payload = '{"preferences":{"gap":8,"padding":0,"animationMs":0,"stacked":false,"color":"#59b8ff","opacity":20,"preview":true,"titleDelay":650,"retileNativeSnap":true,"autoFloatManual":false,"resizeNeighbors":true,"fitOversize":true,"floatOversize":true,"restoreLayouts":true,"retileOnDisplayChange":true,"tileAllApps":true},"shortcuts":[{"id":"retile","label":"Retile this Desktop","chord":"ctrl+alt+shift+r"}],"rules":[{"id":"com.mitchellh.ghostty","name":"Ghostty","enabled":true,"titles":"","small":false,"width":520,"height":400}],"focusedStatus":"Tiled","focusedApp":"com.mitchellh.ghostty","focusedTitle":"zsh"}'
 local cmd = [[printf '%s\n' ']] .. payload .. [[' | ".build/Teja Settings.app/Contents/MacOS/TejaSettings" --check]]
 local pipe = assert(io.popen(cmd, "r"))
@@ -192,6 +192,11 @@ assert(ok, "TejaSettings --check failed")
 assert(out:find('"focusedApp":"com.mitchellh.ghostty"', 1, true), "TejaSettings output missing focusedApp")
 assert(out:find('"focusedTitle":"zsh"', 1, true), "TejaSettings output missing focusedTitle")
 assert(out:find('"tileAllApps":true', 1, true), "TejaSettings output missing tileAllApps")
+
+local payloadReset = '{"preferences":{"gap":8,"padding":0,"animationMs":0,"stacked":false,"color":"#59b8ff","opacity":20,"preview":true,"titleDelay":650,"retileNativeSnap":true,"autoFloatManual":false,"resizeNeighbors":true,"fitOversize":true,"floatOversize":true,"restoreLayouts":true,"retileOnDisplayChange":true,"tileAllApps":true},"shortcuts":[{"id":"retile","label":"Retile this Desktop","chord":"ctrl+alt+shift+r"}],"rules":[{"id":"com.mitchellh.ghostty","name":"Ghostty","enabled":true,"titles":"","small":false,"width":520,"height":400}],"focusedStatus":"Tiled","focusedApp":"com.mitchellh.ghostty","focusedTitle":"zsh","resetDefaults":false}'
+local pipeReset = assert(io.popen([[printf '%s\n' ']] .. payloadReset .. [[' | ".build/Teja Settings.app/Contents/MacOS/TejaSettings" --check]], "r"))
+local outReset = pipeReset:read("*a")
+assert(pipeReset:close() and outReset:find('"resetDefaults":false', 1, true), "TejaSettings --check failed with resetDefaults")
 
 -- 8. Real bin/teja CLI & version metadata validation.
 local expectedVersion = assert(io.open("VERSION", "r")):read("*a"):match("^%s*(.-)%s*$")

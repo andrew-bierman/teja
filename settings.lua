@@ -31,7 +31,7 @@ if not hs then
     return
 end
 
-return function(actions, preferences, applyAppearance, helper, settingsRules, updateRules)
+return function(actions, preferences, applyAppearance, helper, settingsRules, updateRules, defaultPreferences)
     local bindings = hs.settings.get("teja.shortcuts") or {}
     local active = {}
     local popup
@@ -176,6 +176,23 @@ return function(actions, preferences, applyAppearance, helper, settingsRules, up
                     fn = function() savePreference("restoreLayouts", not preferences.restoreLayouts) end},
                 numberItem("New window grace", "titleDelay", 3000, "ms"),
             }},
+            {title = "Reset all settings to defaults…", fn = function()
+                if hs.dialog and hs.dialog.blockAlert and hs.dialog.blockAlert(
+                    "Reset all settings to defaults?",
+                    "Layout, shortcuts, and float rules will return to their defaults.",
+                    "Reset", "Cancel"
+                ) ~= "Reset" then return end
+                if defaultPreferences then
+                    for key, value in pairs(defaultPreferences) do preferences[key] = value end
+                    hs.settings.set("teja.preferences", preferences)
+                end
+                bindings = {}
+                hs.settings.set("teja.shortcuts", bindings)
+                bindAll(bindings)
+                local _, _, _, _, defaultRules = settingsRules()
+                updateRules(defaultRules or {}, defaultRules or {}, true)
+                applyAppearance()
+            end},
         }
     end
 
@@ -187,11 +204,20 @@ return function(actions, preferences, applyAppearance, helper, settingsRules, up
                 if app then app:activate() end
                 return
             end
-            local rules, status, focusedApp, focusedTitle = settingsRules()
+            local rules, status, focusedApp, focusedTitle, defaultRules = settingsRules()
+            local defaultShortcuts = {}
+            for _, action in ipairs(actions) do
+                table.insert(defaultShortcuts, {id = action[1], label = action[2], chord = action[3]})
+            end
             local initial = {
                 preferences = {}, shortcuts = {}, rules = rules,
                 focusedStatus = status, focusedApp = focusedApp, focusedTitle = focusedTitle or "",
+                resetDefaults = false,
             }
+            if defaultPreferences then
+                initial.defaults = {preferences = {}, shortcuts = defaultShortcuts, rules = defaultRules or rules}
+                for key, value in pairs(defaultPreferences) do initial.defaults.preferences[key] = value end
+            end
             for key, value in pairs(preferences) do initial.preferences[key] = value end
             for _, action in ipairs(actions) do
                 table.insert(initial.shortcuts, {id = action[1], label = action[2], chord = bindings[action[1]] or action[3]})
@@ -229,9 +255,11 @@ return function(actions, preferences, applyAppearance, helper, settingsRules, up
                         edited[row.id] = row.chord
                     end
                 end
-                local updated, changed = {}, false
-                for _, row in ipairs(initial.shortcuts) do
-                    updated[row.id] = bindings[row.id] or row.chord
+                local reset = result.resetDefaults == true
+                local baseShortcuts = reset and defaultShortcuts or initial.shortcuts
+                local updated, changed = {}, reset
+                for _, row in ipairs(baseShortcuts) do
+                    updated[row.id] = reset and row.chord or (bindings[row.id] or row.chord)
                     if edited[row.id] and edited[row.id] ~= row.chord then
                         updated[row.id], changed = edited[row.id], true
                     end
@@ -242,11 +270,19 @@ return function(actions, preferences, applyAppearance, helper, settingsRules, up
                     bindings = updated
                     hs.settings.set("teja.shortcuts", bindings)
                 end
-                for key, old in pairs(initial.preferences) do
+                if reset and defaultPreferences then
+                    for key, value in pairs(defaultPreferences) do preferences[key] = value end
+                end
+                local basePreferences = (reset and defaultPreferences) or initial.preferences
+                for key, old in pairs(basePreferences) do
                     if prefs[key] ~= nil and prefs[key] ~= old then preferences[key] = prefs[key] end
                 end
                 hs.settings.set("teja.preferences", preferences)
-                if type(result.rules) == "table" then updateRules(result.rules, initial.rules) end
+                if type(result.rules) == "table" then
+                    updateRules(result.rules, (reset and (defaultRules or initial.rules)) or initial.rules, reset)
+                elseif reset then
+                    updateRules(defaultRules or initial.rules, defaultRules or initial.rules, true)
+                end
                 applyAppearance()
             end)
             if task and task:setInput(hs.json.encode(initial) .. "\n"):start() then return end

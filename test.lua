@@ -357,4 +357,25 @@ assert(reloaded == prevReloaded + 1, "adding a newly tiled app must trigger relo
 assert(stored["teja.appOverrides"]["com.apple.Notes"] == true, "newly added app override must be saved")
 assert(hs.window.filter.isGuiApp("Slack"), "restoring tileAllApps must tile regular apps again")
 
+-- Reset to defaults via TejaSettings payload clears overrides and restores defaults.
+local customPayload = copySettings(capturedInitial)
+customPayload.preferences.gap = 24
+customPayload.preferences.tileAllApps = false
+nextDecoded = customPayload
+urlEvents["teja-settings"]()
+pending()
+assert(stored["teja.preferences"].gap == 24, "custom gap should persist before reset")
+
+local resetPayload = copySettings(capturedInitial.defaults)
+resetPayload.resetDefaults = true
+nextDecoded = resetPayload
+prevReloaded = reloaded
+urlEvents["teja-settings"]()
+pending()
+assert(reloaded == prevReloaded + 1, "reset to defaults must trigger reload")
+assert(stored["teja.preferences"].gap == 8 and stored["teja.preferences"].tileAllApps == true,
+    "reset to defaults must restore default preferences")
+assert(next(stored["teja.appOverrides"]) == nil and next(stored["teja.titleOverrides"]) == nil,
+    "reset to defaults must clear custom app and title overrides")
+
 print("Split, release, close, display resize, directional swap, native snap reservation, resize, reload, and minimum-size, external placement, multi-display, and settings rule checks passed")
