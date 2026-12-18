@@ -183,7 +183,7 @@ pending()
 assert(t1.rect.x == 1440 and t1.rect.w == 1080, "second display layout must survive reload")
 
 -- 7. Real compiled TejaSettings Swift binary --check round-trip.
-local payload = '{"preferences":{"gap":8,"padding":0,"animationMs":0,"stacked":false,"color":"#59b8ff","opacity":20,"preview":true,"titleDelay":650,"retileNativeSnap":true,"autoFloatManual":false,"resizeNeighbors":true,"fitOversize":true,"floatOversize":true,"restoreLayouts":true,"retileOnDisplayChange":true},"shortcuts":[{"id":"retile","label":"Retile this Desktop","chord":"ctrl+alt+shift+r"}],"rules":[{"id":"com.mitchellh.ghostty","name":"Ghostty","enabled":true,"titles":"","small":false,"width":520,"height":400}],"focusedStatus":"Tiled","focusedApp":"com.mitchellh.ghostty","focusedTitle":"zsh"}'
+local payload = '{"preferences":{"gap":8,"padding":0,"animationMs":0,"stacked":false,"color":"#59b8ff","opacity":20,"preview":true,"titleDelay":650,"retileNativeSnap":true,"autoFloatManual":false,"resizeNeighbors":true,"fitOversize":true,"floatOversize":true,"restoreLayouts":true,"retileOnDisplayChange":true,"tileAllApps":true},"shortcuts":[{"id":"retile","label":"Retile this Desktop","chord":"ctrl+alt+shift+r"}],"rules":[{"id":"com.mitchellh.ghostty","name":"Ghostty","enabled":true,"titles":"","small":false,"width":520,"height":400}],"focusedStatus":"Tiled","focusedApp":"com.mitchellh.ghostty","focusedTitle":"zsh"}'
 local cmd = [[printf '%s\n' ']] .. payload .. [[' | ".build/Teja Settings.app/Contents/MacOS/TejaSettings" --check]]
 local pipe = assert(io.popen(cmd, "r"))
 local out = pipe:read("*a")
@@ -191,6 +191,7 @@ local ok = pipe:close()
 assert(ok, "TejaSettings --check failed")
 assert(out:find('"focusedApp":"com.mitchellh.ghostty"', 1, true), "TejaSettings output missing focusedApp")
 assert(out:find('"focusedTitle":"zsh"', 1, true), "TejaSettings output missing focusedTitle")
+assert(out:find('"tileAllApps":true', 1, true), "TejaSettings output missing tileAllApps")
 
 -- 8. Real bin/teja CLI validation.
 assert(os.execute("./bin/teja --help >/dev/null") == 0, "bin/teja --help must exit 0")

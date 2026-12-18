@@ -160,6 +160,8 @@ return function(actions, preferences, applyAppearance, helper, settingsRules, up
                 numberItem("Fill opacity", "opacity", 100, "%"),
             }},
             {title = "Window behavior", menu = {
+                {title = "Tile all apps by default", checked = preferences.tileAllApps,
+                    fn = function() savePreference("tileAllApps", not preferences.tileAllApps) end},
                 {title = "Float manually moved windows", checked = preferences.autoFloatManual,
                     fn = function() savePreference("autoFloatManual", not preferences.autoFloatManual) end},
                 {title = "Resize adjacent tiles", checked = preferences.resizeNeighbors,
@@ -218,7 +220,7 @@ return function(actions, preferences, applyAppearance, helper, settingsRules, up
                     hs.alert.show("Invalid Teja Settings appearance")
                     return
                 end
-                for _, key in ipairs({"autoFloatManual", "resizeNeighbors", "fitOversize", "floatOversize", "restoreLayouts", "retileOnDisplayChange"}) do
+                for _, key in ipairs({"tileAllApps", "autoFloatManual", "resizeNeighbors", "fitOversize", "floatOversize", "restoreLayouts", "retileOnDisplayChange"}) do
                     if type(prefs[key]) ~= "boolean" then hs.alert.show("Invalid Teja window behavior"); return end
                 end
                 local edited = {}

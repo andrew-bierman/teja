@@ -1,7 +1,7 @@
 <div align="center">
   <img src="assets/teja-icon.png" alt="Teja icon" width="84" />
   <h1>Teja</h1>
-  <p>Opt-in macOS window tiler built on Hammerspoon and SwiftUI.</p>
+  <p>Dynamic macOS window tiler built on Hammerspoon and SwiftUI.</p>
   <p>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT License" /></a>
     <img src="https://img.shields.io/badge/macOS-Hammerspoon%20%2B%20SwiftUI-orange.svg" alt="macOS Hammerspoon + SwiftUI" />
@@ -17,7 +17,7 @@ Teja brings automatic tiling to macOS without replacing Spaces, disabling SIP, o
 ## Why Teja
 
 - **Works with native macOS:** Uses standard macOS Desktops/Spaces and plays nicely with native macOS screen-edge snaps, Tinycast, Rectangle, and the Window menu.
-- **Opt-in by app and 1-click float rules:** Only watches opted-in apps (Terminal, Ghostty, and Chrome by default), excludes Chrome Google Meet / Zoom Meeting windows out of the box, and lets you float any focused window title in one click from the menu bar or Settings.
+- **Smart defaults & 1-click float rules:** Tiles regular apps by default with a built-in float denylist for utilities and meeting apps (System Settings, 1Password, Zoom, Teams, Granola, Wispr Flow, Raycast, Tinycast, Finder), excludes Chrome Google Meet / Zoom Meeting windows out of the box, and lets you switch to opt-in mode, add any `.app`, or float any focused window title in **Settings → Float Rules**.
 - **Lightweight and native:** A small Lua engine inside Hammerspoon paired with a native SwiftUI settings window.
 
 ## Install
@@ -40,7 +40,7 @@ Grant Hammerspoon **Accessibility** permission in **System Settings → Privacy 
 - **Resize:** Drag a shared boundary to resize both tiles when **Resize adjacent tiles** is enabled.
 - **Native snaps & external placement:** Snap a window to a screen edge or corner with macOS, or place it with Tinycast, Rectangle, or the Window menu. Teja keeps that window where you put it and tiles the rest around it when **Retile around macOS snaps** is enabled.
 - **Float exceptions:** Use **Float or tile focused window** for a single window, or **Retile this Desktop** to reclaim manually positioned windows. The menu shows why the focused window is floating.
-- **Title & app rules:** Under **Teja → Float rules for \<App\>**, click **Always float “\<title\>”** to exclude the focused window's title in one click, or **Add title phrase…** (pre-filled with the current title) to match a substring. The same 1-click **Float windows with this title** button and popup size limits live in **Settings → Float Rules**. Turning on a new app reloads Hammerspoon so it starts watching it.
+- **Title & app rules:** Under **Teja → Float rules for \<App\>**, click **Always float “\<title\>”** to exclude the focused window's title in one click, or **Add title phrase…** (pre-filled with the current title) to match a substring. The same 1-click **Float windows with this title** button, **Tile all apps by default** toggle, **Add App…** picker, and popup size limits live in **Settings → Float Rules**. Turning on a new app or switching default modes reloads Hammerspoon so it updates watched apps.
 - **Minimum window sizes:** If an app cannot shrink to fit its tile, Teja can try a larger slot, replan the grid, or float the window if it still cannot fit.
 - **Diagnostics:** **Teja → More → Diagnostics** logs window decisions and copies a recent trace (with window titles omitted).
 

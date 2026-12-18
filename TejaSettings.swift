@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct Preferences: Codable {
     var gap: Int
@@ -17,6 +18,7 @@ struct Preferences: Codable {
     var floatOversize: Bool
     var restoreLayouts: Bool
     var retileOnDisplayChange: Bool
+    var tileAllApps: Bool
 }
 
 struct Shortcut: Codable, Identifiable {
@@ -168,6 +170,15 @@ struct SettingsView: View {
 
     private var rules: some View {
         Form {
+            Section {
+                Toggle("Tile all apps by default", isOn: $draft.preferences.tileAllApps)
+            } header: {
+                Text("Default")
+            } footer: {
+                Text(draft.preferences.tileAllApps
+                     ? "Regular apps tile automatically while built-in utilities and meeting apps stay floated. Use per-app rules below to override."
+                     : "Only apps enabled below will tile. Turn on \"Tile all apps by default\" to tile every regular app automatically.")
+            }
             Section("Focused window") {
                 Text(draft.focusedStatus)
                 if let title = draft.focusedTitle, !title.isEmpty {
@@ -191,8 +202,11 @@ struct SettingsView: View {
                         value: $draft.preferences.titleDelay, in: 0...3000, step: 50)
             }
             Section("Application") {
-                Picker("App", selection: $selectedApp) {
-                    ForEach(draft.rules) { rule in Text(rule.name).tag(Optional(rule.id)) }
+                HStack {
+                    Picker("App", selection: $selectedApp) {
+                        ForEach(draft.rules) { rule in Text(rule.name).tag(Optional(rule.id)) }
+                    }
+                    Button("Add App…", action: addApplication)
                 }
                 if let index = draft.rules.firstIndex(where: { $0.id == selectedApp }) {
                     Toggle("Tile this app", isOn: $draft.rules[index].enabled)
@@ -210,6 +224,39 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
+    }
+
+    private func addApplication() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.applicationBundle]
+        panel.directoryURL = URL(fileURLWithPath: "/Applications")
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.message = "Choose an application to configure in Teja."
+        guard panel.runModal() == .OK,
+              let url = panel.url,
+              let bundleId = Bundle(url: url)?.bundleIdentifier,
+              !bundleId.isEmpty else {
+            return
+        }
+        if draft.rules.contains(where: { $0.id == bundleId }) {
+            selectedApp = bundleId
+            return
+        }
+        let rawName = FileManager.default.displayName(atPath: url.path)
+        let name = rawName.hasSuffix(".app") ? String(rawName.dropLast(4)) : rawName
+        draft.rules.append(AppRule(
+            id: bundleId,
+            name: name.isEmpty ? bundleId : name,
+            enabled: true,
+            titles: "",
+            small: false,
+            width: 520,
+            height: 400
+        ))
+        draft.rules.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        selectedApp = bundleId
     }
 
     private var opacity: Binding<Double> {

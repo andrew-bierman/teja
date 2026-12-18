@@ -74,12 +74,25 @@ local function menuItem(items, title)
 end
 
 hs.window.filter.isGuiApp = function(name) return name ~= "loginwindow" end
-local bundles = {Ghostty = "com.mitchellh.ghostty", Slack = "com.tinyspeck.slackmacgap"}
+local bundles = {
+    Ghostty = {bundle = "com.mitchellh.ghostty", kind = 1},
+    Slack = {bundle = "com.tinyspeck.slackmacgap", kind = 1},
+    Zoom = {bundle = "us.zoom.xos", kind = 1},
+    Helper = {bundle = "com.example.helper", kind = 0},
+}
 hs.application.get = function(name)
-    return bundles[name] and {bundleID = function() return bundles[name] end}
+    local entry = bundles[name]
+    return entry and {
+        bundleID = function() return entry.bundle end,
+        kind = function() return entry.kind end,
+    }
 end
 hs.application.runningApplications = function()
-    return {{name = function() return "Google Chrome" end, bundleID = function() return "com.google.Chrome" end}}
+    return {{
+        kind = function() return 1 end,
+        name = function() return "Google Chrome" end,
+        bundleID = function() return "com.google.Chrome" end,
+    }}
 end
 local a, b, c = addWindow(1), addWindow(2), addWindow(3)
 focused = a
@@ -87,11 +100,14 @@ stored["tiles.titleOverrides"] = {legacy = {"Kept"}}
 dofile("./init.lua")
 pending()
 assert(a.rect.x == 0 and b.rect.x == 504 and c.rect.y == 354)
--- Only tiled apps register with the window filter, so other apps are never scanned.
+-- Regular apps tile by default, while denylisted utilities/meeting apps and background helpers stay excluded.
 assert(stored["teja.titleOverrides"].legacy[1] == "Kept" and stored["tiles.titleOverrides"] == nil,
     "settings saved under the old name must carry over")
-assert(hs.window.filter.isGuiApp("Ghostty") and not hs.window.filter.isGuiApp("Slack"))
+assert(hs.window.filter.isGuiApp("Ghostty") and hs.window.filter.isGuiApp("Slack"),
+    "regular apps should tile by default")
 assert(hs.window.filter.isGuiApp("Google Chrome"), "opted-in app should match via runningApplications fallback")
+assert(not hs.window.filter.isGuiApp("Zoom"), "default float denylist app must stay excluded")
+assert(not hs.window.filter.isGuiApp("Helper"), "background helper (kind ~= 1) must stay excluded")
 assert(not hs.window.filter.isGuiApp("loginwindow") and not hs.window.filter.isGuiApp("Unknown"))
 
 -- Drop the bottom-right window onto the left edge of the top-right window.
@@ -288,4 +304,57 @@ quickFloat.fn()
 quickFloat.fn()
 local ghosttyRules = stored["teja.titleOverrides"]["com.mitchellh.ghostty"]
 assert(#ghosttyRules == 1 and ghosttyRules[1] == "Terminal", "one-click float must save title once without duplicates")
-print("Split, release, close, display resize, directional swap, native snap reservation, resize, reload, and minimum-size, external placement, and multi-display checks passed")
+
+-- Settings round-trip: switching tileAllApps off switches to opt-in mode and triggers reload; adding a new app row saves its override.
+local capturedInitial, nextDecoded
+hs.fs = {attributes = function(_, mode) return mode == "mode" and "file" or nil end}
+hs.json = {
+    encode = function(value) capturedInitial = value; return "{}" end,
+    decode = function() return nextDecoded end,
+}
+hs.task = {
+    new = function(_, callback)
+        return {
+            setInput = function(self) return self end,
+            start = function() callback(0, "{}") return true end,
+        }
+    end,
+}
+local function copySettings(src)
+    local prefs, shortcuts, rules = {}, {}, {}
+    for k, v in pairs(src.preferences) do prefs[k] = v end
+    for i, s in ipairs(src.shortcuts) do shortcuts[i] = {id = s.id, label = s.label, chord = s.chord} end
+    for i, r in ipairs(src.rules) do
+        rules[i] = {id = r.id, name = r.name, enabled = r.enabled, titles = r.titles, small = r.small, width = r.width, height = r.height}
+    end
+    return {preferences = prefs, shortcuts = shortcuts, rules = rules}
+end
+
+nextDecoded = nil
+urlEvents["teja-settings"]()
+local optInPayload = copySettings(capturedInitial)
+optInPayload.preferences.tileAllApps = false
+nextDecoded = optInPayload
+-- Re-open with optInPayload as the response from TejaSettings.
+local prevReloaded = reloaded
+urlEvents["teja-settings"]()
+pending()
+assert(reloaded == prevReloaded + 1, "toggling tileAllApps off must trigger reload")
+assert(not hs.window.filter.isGuiApp("Slack") and hs.window.filter.isGuiApp("Ghostty"),
+    "opt-in mode must exclude non-opted-in apps like Slack")
+
+local addAppPayload = copySettings(capturedInitial)
+addAppPayload.preferences.tileAllApps = true
+table.insert(addAppPayload.rules, {
+    id = "com.apple.Notes", name = "Notes", enabled = true,
+    titles = "", small = false, width = 520, height = 400,
+})
+nextDecoded = addAppPayload
+prevReloaded = reloaded
+urlEvents["teja-settings"]()
+pending()
+assert(reloaded == prevReloaded + 1, "adding a newly tiled app must trigger reload")
+assert(stored["teja.appOverrides"]["com.apple.Notes"] == true, "newly added app override must be saved")
+assert(hs.window.filter.isGuiApp("Slack"), "restoring tileAllApps must tile regular apps again")
+
+print("Split, release, close, display resize, directional swap, native snap reservation, resize, reload, and minimum-size, external placement, multi-display, and settings rule checks passed")

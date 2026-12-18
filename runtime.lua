@@ -13,11 +13,30 @@ for _, name in ipairs({"preferences", "shortcuts", "session", "appOverrides", "t
     end
 end
 
+local preferences = {gap = 8, padding = 0, stacked = false, color = "#59b8ff", opacity = 20, preview = true, titleDelay = 650, retileNativeSnap = true, autoFloatManual = false, resizeNeighbors = true,
+    fitOversize = true, floatOversize = true, restoreLayouts = true, retileOnDisplayChange = true, tileAllApps = true, diagnostics = false, animationMs = 0}
+for key, value in pairs(hs.settings.get("teja.preferences") or {}) do preferences[key] = value end
+
 -- Keys are opted-in bundle IDs. Values are case-insensitive title fragments to skip.
 local apps = {
     ["com.apple.Terminal"] = {},
     ["com.mitchellh.ghostty"] = {},
     ["com.google.Chrome"] = {"Google Meet", "Meet - ", "Zoom Meeting", "Microsoft Teams -", "DevTools"},
+}
+local defaultFloatedApps = {
+    ["com.apple.systempreferences"] = true,
+    ["com.apple.calculator"] = true,
+    ["com.apple.ActivityMonitor"] = true,
+    ["com.apple.finder"] = true,
+    ["com.1password.1password"] = true,
+    ["com.microsoft.teams2"] = true,
+    ["us.zoom.xos"] = true,
+    ["com.granola.app"] = true,
+    ["com.electron.wispr-flow"] = true,
+    ["com.raycast.macos"] = true,
+    ["com.abueammar.tinycast"] = true,
+    ["org.hammerspoon.Hammerspoon"] = true,
+    ["local.teja.settings"] = true,
 }
 
 -- Hammerspoon's window filter asks other apps for windows on the main thread.
@@ -27,10 +46,17 @@ local floated, previous, order, placed = {}, {}, {}, {}
 local nextOrder = 0
 local trees, rendered = {}, {}
 local appOverrides = hs.settings.get("teja.appOverrides") or {}
-local function bundleEnabled(bundle)
-    if not bundle then return false end
-    if appOverrides[bundle] ~= nil then return appOverrides[bundle] end
+local function appEnabled(bundle)
+    if not bundle or bundle == "org.hammerspoon.Hammerspoon" or bundle == "local.teja.settings" then
+        return false
+    end
+    local override = appOverrides[bundle]
+    if override ~= nil then return override end
+    if preferences.tileAllApps then return not defaultFloatedApps[bundle] end
     return apps[bundle] ~= nil
+end
+local function isRegularApp(app)
+    return not app.kind or app:kind() == 1
 end
 -- The window filter otherwise registers every running app and scans it over Accessibility.
 local guiApp = hs.window.filter.isGuiApp
@@ -39,10 +65,17 @@ if guiApp then
         if not name or not guiApp(name) then return false end
         local app = hs.application.get(name)
         local bundle = app and app:bundleID()
-        if bundle then return bundleEnabled(bundle) end
+        if bundle then
+            if preferences.tileAllApps and not isRegularApp(app) then return false end
+            return appEnabled(bundle)
+        end
         if hs.application.runningApplications then
             for _, running in ipairs(hs.application.runningApplications()) do
-                if running:name() == name and bundleEnabled(running:bundleID()) then return true end
+                if running:name() == name
+                    and (not preferences.tileAllApps or isRegularApp(running))
+                    and appEnabled(running:bundleID()) then
+                    return true
+                end
             end
         end
         return false
@@ -68,9 +101,6 @@ local function desktopKey(screen)
     local space = hs.spaces.activeSpaceOnScreen(screen)
     if space then return screen:id() .. ":" .. space end
 end
-local preferences = {gap = 8, padding = 0, stacked = false, color = "#59b8ff", opacity = 20, preview = true, titleDelay = 650, retileNativeSnap = true, autoFloatManual = false, resizeNeighbors = true,
-    fitOversize = true, floatOversize = true, restoreLayouts = true, retileOnDisplayChange = true, diagnostics = false, animationMs = 0}
-for key, value in pairs(hs.settings.get("teja.preferences") or {}) do preferences[key] = value end
 local paused, pending, stacked = false, nil, preferences.stacked
 local heldWindow, queuedReflow, settlingSnap
 local lastPointerDrag, placementTimer = 0, nil
@@ -101,12 +131,6 @@ hs.shutdownCallback = function()
         end
     end
     if previousShutdown then previousShutdown() end
-end
-
-local function appEnabled(bundle)
-    local override = appOverrides[bundle]
-    if override ~= nil then return override end
-    return apps[bundle] ~= nil
 end
 
 local function exclusion(window)
@@ -897,7 +921,9 @@ local function settingsRules()
         ["com.google.Chrome"] = "Google Chrome", ["com.microsoft.teams2"] = "Microsoft Teams",
         ["us.zoom.xos"] = "Zoom", ["com.granola.app"] = "Granola", ["com.electron.wispr-flow"] = "Wispr Flow"}
     for _, map in ipairs({appOverrides, titleOverrides, popupSizes}) do
-        for id in pairs(map) do names[id] = names[id] or id end
+        for id in pairs(map) do
+            names[id] = names[id] or (hs.application.nameForBundleID and hs.application.nameForBundleID(id)) or id
+        end
     end
     for _, app in ipairs(hs.application.runningApplications()) do
         local id = app:kind() == 1 and app:bundleID()
@@ -917,6 +943,15 @@ local function settingsRules()
     return rows, windowStatus(focused), focusedBundle, focusedTitle
 end
 
+local function parseTitleLines(text)
+    local titles = {}
+    for line in text:gmatch("[^\r\n]+") do
+        local phrase = line:match("^%s*(.-)%s*$")
+        if phrase ~= "" then table.insert(titles, phrase) end
+    end
+    return titles
+end
+
 local function updateRules(rows, initial)
     local original, newlyTiled = {}, false
     for _, row in ipairs(initial) do original[row.id] = row end
@@ -928,16 +963,25 @@ local function updateRules(rows, initial)
                 newlyTiled = newlyTiled or row.enabled
             end
             if type(row.titles) == "string" and row.titles ~= before.titles and #row.titles <= 4096 then
-                local titles = {}
-                for line in row.titles:gmatch("[^\r\n]+") do
-                    local phrase = line:match("^%s*(.-)%s*$")
-                    if phrase ~= "" then table.insert(titles, phrase) end
-                end
-                titleOverrides[row.id] = titles
+                titleOverrides[row.id] = parseTitleLines(row.titles)
             end
             if row.small == false and before.small then
                 popupSizes[row.id] = nil
             elseif row.small == true and (not before.small or row.width ~= before.width or row.height ~= before.height)
+                and type(row.width) == "number" and row.width >= 100 and row.width <= 3000
+                and type(row.height) == "number" and row.height >= 100 and row.height <= 3000 then
+                popupSizes[row.id] = {w=math.floor(row.width), h=math.floor(row.height)}
+            end
+        elseif type(row) == "table" and type(row.id) == "string" and row.id ~= "" then
+            if type(row.enabled) == "boolean" then
+                appOverrides[row.id] = row.enabled
+                newlyTiled = newlyTiled or row.enabled
+            end
+            if type(row.titles) == "string" and #row.titles <= 4096 then
+                local titles = parseTitleLines(row.titles)
+                if #titles > 0 then titleOverrides[row.id] = titles end
+            end
+            if row.small == true
                 and type(row.width) == "number" and row.width >= 100 and row.width <= 3000
                 and type(row.height) == "number" and row.height >= 100 and row.height <= 3000 then
                 popupSizes[row.id] = {w=math.floor(row.width), h=math.floor(row.height)}
@@ -948,11 +992,14 @@ local function updateRules(rows, initial)
     hs.settings.set("teja.titleOverrides", titleOverrides)
     hs.settings.set("teja.popupSizes", popupSizes)
     -- Apps register with the window filter at load, so a newly tiled app needs a reload.
-    if newlyTiled then hs.timer.doAfter(0, hs.reload) end
+    if newlyTiled and hs.reload then hs.timer.doAfter(0, hs.reload) end
 end
 
 local settingsItems
+local tileAllApps = preferences.tileAllApps
 openSettings, settingsItems = dofile(folder .. "settings.lua")(actions, preferences, function()
+    local reloadNeeded = tileAllApps ~= preferences.tileAllApps
+    tileAllApps = preferences.tileAllApps
     if stacked ~= preferences.stacked then trees = {} end
     stacked = preferences.stacked
     applyAppearance()
@@ -963,6 +1010,7 @@ openSettings, settingsItems = dofile(folder .. "settings.lua")(actions, preferen
     end
     previous = {}
     if not paused then reflow() end
+    if reloadNeeded and hs.reload then hs.timer.doAfter(0, hs.reload) end
 end, folder .. ".build/Teja Settings.app/Contents/MacOS/TejaSettings", settingsRules, updateRules)
 applyAppearance()
 if hs.urlevent then
