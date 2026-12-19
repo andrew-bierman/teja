@@ -2,6 +2,20 @@
 
 All notable changes to Teja are documented in this file.
 
+## v0.4.0 - 2026-12-19
+
+### Added
+- **Omarchy shortcuts preset:** Added a 1-click **Omarchy** preset in **Settings → Shortcuts** (including `⌥1`–`⌥5` Desktop switching, `⌥⇧1`–`⌥⇧5` send to Desktop, `⌥F` maximize, `⌥T` float, `⌥J` split toggle, `⌥K` cheatsheet, and `⌥⇧M` next display).
+- **Window snap & display shortcuts:** Added half-screen snap, maximize, and center shortcuts (`⌃⌥ + Arrow`, `⌃⌥↩`, `⌃⌥C`), **Move window to next display** (`⌃⌥⇧M`), and matching `teja snap {left|right|up|down|maximize|center}` and `teja display-next` CLI commands.
+- **Direct Desktop 1–5 switching & sending:** Added `⌥⇧1`–`⌥⇧5` to send windows to Desktop 1–5, configurable Desktop 1–5 switch shortcuts, and `teja space {1..5}` / `teja goto {1..5}` CLI commands.
+- **Real SwiftUI screenshots:** Added `TejaSettings --render-demo` and updated `build-screenshots.sh` to generate real SwiftUI screenshots (`assets/teja-hero.jpg`, `assets/teja-settings.jpg`).
+
+### Changed
+- **Float Rules app list:** Clarified the per-app action button in **Settings → Float Rules** to **Remove** with a descriptive tooltip (`Stop ignoring <App> and tile it` / `Stop tiling <App>`).
+
+### Fixed
+- **Swap & float in real Hammerspoon:** Replaced `filter:isWindowAllowed(window)` (which always returns `false` on subscribed Hammerspoon window filters) with `tracked(window)` backed by `filter:getWindows()` so swap, directional swap, and float work reliably in live Hammerspoon; updated `test.lua` and `e2e.lua` mocks to match real Hammerspoon behavior.
+
 ## v0.3.0 - 2026-12-18
 
 ### Added
