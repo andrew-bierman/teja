@@ -28,7 +28,8 @@ end
 local filter = {
     setOverrideFilter = function(self) return self end,
     getWindows = function() return windows end,
-    isWindowAllowed = function() return true end,
+    -- Real Hammerspoon always answers false here once a filter has subscribers.
+    isWindowAllowed = function() return false end,
     subscribe = function(_, event, callback)
         events[type(event) == "table" and "changed" or event] = callback
     end,

@@ -85,6 +85,14 @@ if guiApp then
 end
 local filter = hs.window.filter.new()
     :setOverrideFilter({currentSpace = true, visible = true, fullscreen = false})
+-- filter:isWindowAllowed() is always false for a subscribed filter: Hammerspoon keys by object but looks up by id.
+local function tracked(window)
+    local id = window:id()
+    for _, other in ipairs(filter:getWindows()) do
+        if other:id() == id then return true end
+    end
+    return false
+end
 local titleOverrides = hs.settings.get("teja.titleOverrides") or {}
 local popupSizes = hs.settings.get("teja.popupSizes") or {}
 local firstSeen, openingSizes, snappedSides, minimumSizes = {}, {}, {}, {}
@@ -764,7 +772,7 @@ local function swapFocused()
         return
     end
     local id, screen = window:id(), window:screen()
-    if not screen or not filter:isWindowAllowed(window) then
+    if not screen or not tracked(window) then
         hs.alert.show("Focus an eligible window first")
         return
     end
@@ -801,7 +809,7 @@ end
 
 local function toggleFloat()
     local window = hs.window.focusedWindow()
-    if not window or not filter:isWindowAllowed(window) or not eligible(window) then return end
+    if not window or not tracked(window) or not eligible(window) then return end
     local id = window:id()
     local isFloating = floated[id] or manuallyPlaced(window, window:screen())
     floated[id] = not isFloating or nil
@@ -852,7 +860,7 @@ local function directional(direction, swap)
     local window = hs.window.focusedWindow()
     local screen = window and window:screen()
     if not screen or (swap and (not eligible(window) or protected(window:id())
-        or not filter:isWindowAllowed(window))) then return end
+        or not tracked(window))) then return end
     local origin, best, target = window:frame()
     for _, other in ipairs(filter:getWindows()) do
         local otherScreen = other:screen()
