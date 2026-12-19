@@ -49,7 +49,7 @@ Grant Hammerspoon **Accessibility** permission in **System Settings → Privacy 
 - **Resize:** Drag a shared boundary to resize both tiles when **Resize adjacent tiles** is enabled.
 - **Native snaps & external placement:** Snap a window to a screen edge or corner with macOS, or place it with Tinycast, Rectangle, or the Window menu. Teja keeps that window where you put it and tiles the rest around it when **Retile around macOS snaps** is enabled.
 - **Float exceptions:** Use **Float or tile focused window** for a single window, or **Retile this Desktop** to reclaim manually positioned windows. The menu shows why the focused window is floating.
-- **Title & app rules:** Under **Teja → Float rules for \<App\>**, click **Always float “\<title\>”** to exclude the focused window's title in one click, or **Add title phrase…** (pre-filled with the current title) to match a substring. The same 1-click **Float windows with this title** button, **Tile all apps by default** toggle, **Add App…** picker, and popup size limits live in **Settings → Float Rules**. Turning on a new app or switching default modes reloads Hammerspoon so it updates watched apps.
+- **Title & app rules:** Under **Teja → Float rules for \<App\>**, click **Always float “\<title\>”** to exclude the focused window's title in one click, or **Add title phrase…** (pre-filled with the current title) to match a substring. The same 1-click **Float windows with this title** button, **Tile all apps** / **Only chosen apps** mode switcher, **+ Ignore App…** / **Add App…** pickers, and popup size limits live in **Settings → Float Rules**. Turning on a new app or switching default modes reloads Hammerspoon so it updates watched apps.
 - **Minimum window sizes:** If an app cannot shrink to fit its tile, Teja can try a larger slot, replan the grid, or float the window if it still cannot fit.
 - **Diagnostics:** **Teja → More → Diagnostics** logs window decisions and copies a recent trace (with window titles omitted).
 
@@ -105,7 +105,13 @@ Run `./e2e-live.sh` on a Mac with Hammerspoon Accessibility enabled to exercise 
 - `session.lua` — layout state snapshots across Hammerspoon reloads (within the same process)
 - `runtime.lua` — window observation, placement, and menu bar controls
 - `settings.lua` — preference validation shared with `TejaSettings.swift`
+- `TejaSettings.swift` — native SwiftUI settings window, shortcuts cheatsheet HUD, and demo screenshot renderer
 - `TejaIcon.swift` — generates the foreground mark, app icon, and `.icns`
+
+## Changelog & Roadmap
+
+- [CHANGELOG.md](CHANGELOG.md) — release history and notable changes
+- [ROADMAP.md](ROADMAP.md) — shipped milestones and upcoming release priorities
 
 ## Uninstall
 

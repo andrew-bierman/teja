@@ -4,8 +4,8 @@
 <key>CFBundleIdentifier</key><string>local.teja.settings</string>
 <key>CFBundleExecutable</key><string>TejaSettings</string>
 <key>CFBundleName</key><string>Teja Settings</string>
-<key>CFBundleShortVersionString</key><string>0.3.0</string>
-<key>CFBundleVersion</key><string>0.3.0</string>
+<key>CFBundleShortVersionString</key><string>0.4.0</string>
+<key>CFBundleVersion</key><string>0.4.0</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleIconFile</key><string>AppIcon</string>
 <key>LSUIElement</key><true/>
