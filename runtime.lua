@@ -113,7 +113,7 @@ local function desktopKey(screen)
 end
 local paused, pending, stacked = false, nil, preferences.stacked
 local heldWindow, queuedReflow, settlingSnap
-local lastPointerDrag, placementTimer = 0, nil
+local lastPointerDrag, placementTimers = 0, {}
 local selfMovedAt = {}
 local trace, tracedStatus = {}, {}
 
@@ -459,6 +459,7 @@ lifetime:subscribe(events.windowDestroyed, function(window)
         placed[id] = nil
         firstSeen[id], openingSizes[id], snappedSides[id], tracedStatus[id], minimumSizes[id] = nil, nil, nil, nil, nil
         selfMovedAt[id] = nil
+        if placementTimers[id] then placementTimers[id]:stop(); placementTimers[id] = nil end
         for key, tree in pairs(trees) do
             trees[key] = Layout.mapTiles(tree, function(leaf) if leaf ~= id then return leaf end end)
         end
@@ -638,9 +639,10 @@ filter:subscribe(events.windowMoved, function(window)
     if placed[id] and now - lastPointerDrag > 1000000000 then
         if selfMovedAt[id] and now - selfMovedAt[id] <= selfGrace then return end
         -- Wait for the tool's move and resize to both land before reading the frame.
-        if placementTimer then placementTimer:stop() end
-        placementTimer = hs.timer.doAfter(0.15, function()
-            placementTimer = nil
+        -- Debounce per window: another window's move must not cancel this one's pending placement.
+        if placementTimers[id] then placementTimers[id]:stop() end
+        placementTimers[id] = hs.timer.doAfter(0.15, function()
+            placementTimers[id] = nil
             honorPlacement(window)
         end)
         return
@@ -1014,8 +1016,8 @@ local function moveWindowToNextDisplay()
             break
         end
     end
-    if not nextScreen then return end
     local id = window:id()
+    if not nextScreen or not id then return end
     selfMovedAt[id] = hs.timer.absoluteTime()
     if window.moveToScreen then
         window:moveToScreen(nextScreen, false, true)
