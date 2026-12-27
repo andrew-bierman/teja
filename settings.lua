@@ -211,13 +211,16 @@ return function(actions, preferences, applyAppearance, helper, settingsRules, up
             return
         end
         if helper and hs.fs and hs.fs.attributes(helper, "mode") == "file" and hs.task and hs.json then
-            cheatsheetTask = hs.task.new(helper, function()
-                cheatsheetTask = nil
+            -- terminate() is asynchronous: a stale exit callback must not forget a newer task.
+            local launched
+            launched = hs.task.new(helper, function()
+                if cheatsheetTask == launched then cheatsheetTask = nil end
             end, {"--cheatsheet"})
-            if cheatsheetTask and cheatsheetTask:setInput(hs.json.encode({shortcuts = items}) .. "\n"):start() then
+            cheatsheetTask = launched
+            if launched and launched:setInput(hs.json.encode({shortcuts = items}) .. "\n"):start() then
                 return
             end
-            cheatsheetTask = nil
+            if cheatsheetTask == launched then cheatsheetTask = nil end
         end
         hs.alert.show(table.concat(lines, "\n"), 4)
     end
@@ -247,8 +250,9 @@ return function(actions, preferences, applyAppearance, helper, settingsRules, up
             for _, action in ipairs(actions) do
                 table.insert(initial.shortcuts, {id = action[1], label = action[2], chord = bindings[action[1]] or action[3]})
             end
-            task = hs.task.new(helper, function(code, output)
-                task = nil
+            local launched
+            launched = hs.task.new(helper, function(code, output)
+                if task == launched then task = nil end
                 if code ~= 0 then hs.alert.show("Teja Settings could not open"); return end
                 if output == "" then return end
                 local ok, result = pcall(hs.json.decode, output)
@@ -310,8 +314,9 @@ return function(actions, preferences, applyAppearance, helper, settingsRules, up
                 end
                 applyAppearance()
             end)
-            if task and task:setInput(hs.json.encode(initial) .. "\n"):start() then return end
-            task = nil
+            task = launched
+            if launched and launched:setInput(hs.json.encode(initial) .. "\n"):start() then return end
+            if task == launched then task = nil end
         end
         if not popup then popup = hs.menubar.new(false):setMenu(menuItems) end
         popup:popupMenu(hs.mouse.absolutePosition())

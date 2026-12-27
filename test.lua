@@ -426,4 +426,76 @@ urlEvents["teja-action"]("teja-action", {action = "cheatsheet"})
 assert(cheatsheetArgs and cheatsheetArgs[1] == "--cheatsheet", "cheatsheet action must launch TejaSettings --cheatsheet")
 hs.task.new = origTaskNew
 
+-- Runtime audit regressions.
+-- Stale task exit callbacks must not forget a newer helper process (terminate() completes asynchronously).
+do
+    local launches, tasks = 0, {}
+    hs.task.new = function(_, cb)
+        local task = {cb = cb, dead = false}
+        function task:setInput() return self end
+        function task:start() launches = launches + 1; tasks[launches] = self; return true end
+        function task:isRunning() return not self.dead end
+        function task:terminate() self.dead = true end
+        function task:pid() return 4242 end
+        return task
+    end
+    hs.application.applicationForPID = function() return {activate = function() end} end
+    local function press() urlEvents["teja-action"]("teja-action", {action = "cheatsheet"}) end
+    press(); assert(launches == 1)
+    press(); assert(tasks[1].dead and launches == 1, "second press closes the cheatsheet")
+    press(); assert(launches == 2, "third press opens a fresh cheatsheet")
+    tasks[1].cb(0, "")
+    press()
+    assert(launches == 2 and tasks[2].dead, "stale exit callback must not make the live cheatsheet untracked")
+
+    launches, tasks = 0, {}
+    nextDecoded = nil
+    urlEvents["teja-settings"](); assert(launches == 1)
+    tasks[1].dead = true -- exited, callback not delivered yet
+    urlEvents["teja-settings"](); assert(launches == 2)
+    tasks[1].cb(0, "")
+    urlEvents["teja-settings"]()
+    assert(launches == 2, "stale settings exit callback must not allow a duplicate Settings window")
+    hs.task.new = origTaskNew
+end
+
+-- Two externally placed windows inside one debounce window must both be honored.
+do
+    local timers = {}
+    local realAfter = hs.timer.doAfter
+    hs.timer.doAfter = function(_, fn)
+        local timer = {fn = fn}
+        function timer:stop() self.stopped = true end
+        table.insert(timers, timer)
+        return timer
+    end
+    held = false
+    clock = clock + 10000000000
+    b.display, c.display = screen, screen
+    pending()
+    b.rect = {x = 301, y = 37, w = 211, h = 173}
+    c.rect = {x = 611, y = 301, w = 223, h = 181}
+    local movedB, movedC = b.rect, c.rect
+    events.moved(b)
+    events.moved(c)
+    for _, timer in ipairs(timers) do if not timer.stopped then timer.fn() end end
+    assert(b.rect == movedB and c.rect == movedC, "both externally placed windows must keep their frames")
+    -- A closed window must not leave a placement timer behind.
+    timers = {}
+    clock = clock + 10000000000
+    events.moved(b)
+    events.closed(b)
+    assert(timers[1].stopped, "closing a window must cancel its pending placement")
+    hs.timer.doAfter = realAfter
+end
+
+-- display_next on a window without an Accessibility id must be a no-op, not a Lua error.
+do
+    local idless = {id = function() return nil end, application = function() return app end,
+        screen = function() return screen end, frame = function() return {x = 0, y = 0, w = 10, h = 10} end,
+        moveToScreen = function() error("must not move") end}
+    focused = idless
+    assert(pcall(urlEvents["teja-action"], "teja-action", {action = "display_next"}))
+end
+
 print("Split, release, close, display resize, directional swap, native snap reservation, resize, reload, and minimum-size, external placement, multi-display, Desktop move, cheatsheet, and settings rule checks passed")
