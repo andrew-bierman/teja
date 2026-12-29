@@ -194,6 +194,7 @@ say "Teja install: $root"
 # --- Hammerspoon config -----------------------------------------------------
 
 config="$(defaults read "$domain" MJConfigFile 2>/dev/null || true)"
+# shellcheck disable=SC2088 # Hammerspoon stores the tilde itself.
 case "$config" in
     '') config="$HOME/.hammerspoon/init.lua" ;;
     '~/'*) config="$HOME/${config#??}" ;;
