@@ -64,12 +64,13 @@ resolve_file() {
 # Whether a path whose target is gone looks like it belonged to Teja. The home
 # folder is ignored so that a user name never counts.
 looks_like_teja() {
-    path="$1"
-    case "$path" in
-        "$HOME"/*) path="${path#"$HOME"}" ;;
-        /Users/*/* | /home/*/*) path="${path#/*/*/}"; path="/$path" ;;
+    # Not "path": the caller still prints its own $path after this returns.
+    candidate="$1"
+    case "$candidate" in
+        "$HOME"/*) candidate="${candidate#"$HOME"}" ;;
+        /Users/*/* | /home/*/*) candidate="${candidate#/*/*/}"; candidate="/$candidate" ;;
     esac
-    case "$path" in
+    case "$candidate" in
         */[Tt][Ee][Jj][Aa]/* | */[Tt][Ee][Jj][Aa][-._]*/*) return 0 ;;
     esac
     return 1
@@ -123,8 +124,11 @@ scan_loaders() {
             whole = (closer == "")
             code = code_of(line)
             if (closer != "") whole = 0
-            # The line finishes an expression started above it.
-            if (previous ~ /([=(,{]|\.\.)[ \t]*$/) whole = 0
+            # The line finishes an expression started above it: the code
+            # before it ends in an operator, an opening bracket or a keyword
+            # that needs a value.
+            if (previous ~ /([-+*\/%^<>~=(,{]|\.\.)[ \t]*$/) whole = 0
+            if ((" " previous) ~ /[^A-Za-z0-9_](and|or|not|return)[ \t]*$/) whole = 0
 
             rest = code
             before = ""
