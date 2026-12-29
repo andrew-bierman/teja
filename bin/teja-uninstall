@@ -1,0 +1,337 @@
+#!/bin/sh
+# Disconnect this Teja install from Hammerspoon. See --help.
+set -eu
+unset CDPATH
+
+domain=org.hammerspoon.Hammerspoon
+setting_names='preferences shortcuts session appOverrides titleOverrides popupSizes'
+tab="$(printf '\t')"
+
+dry_run=0
+purge=0
+all=0
+reload=1
+tmp=
+
+usage() {
+    cat <<'EOF'
+Usage: teja-uninstall [--dry-run] [--purge] [--all] [--no-reload]
+
+Removes the dofile() line that loads this copy of Teja from your Hammerspoon
+config (after saving a backup next to it), and ~/.local/bin/teja if it links to
+this copy. Saved settings and the Teja folder itself are kept.
+
+Options:
+  --dry-run     Print what would happen and change nothing
+  --purge       Also delete Teja's saved settings, shortcuts and float rules.
+                These are shared by every copy of Teja on this Mac.
+  --all         Also remove Teja loader lines whose init.lua no longer exists
+  --no-reload   Do not reload Hammerspoon
+  -h, --help    Show this help
+
+Exits 1 if something still needs your attention.
+EOF
+}
+
+say() { printf '%s\n' "$*"; }
+warn() { printf 'teja-uninstall: %s\n' "$*" >&2; }
+die() { warn "$*"; exit 1; }
+
+cleanup() { [ -z "$tmp" ] || rm -f "$tmp"; }
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' HUP TERM
+
+# Print the physical path of a file, following symlinks. The file itself may be
+# missing, but its folder must exist.
+resolve_file() {
+    target="$1"
+    hops=0
+    while [ -L "$target" ]; do
+        hops=$((hops + 1))
+        [ "$hops" -le 40 ] || return 1
+        dir="$(cd -P "$(dirname "$target")" 2>/dev/null && pwd)" || return 1
+        link="$(readlink "$target")" || return 1
+        case "$link" in
+            /*) target="$link" ;;
+            *) target="$dir/$link" ;;
+        esac
+    done
+    dir="$(cd -P "$(dirname "$target")" 2>/dev/null && pwd)" || return 1
+    printf '%s/%s\n' "${dir%/}" "$(basename "$target")"
+}
+
+# Whether a path whose target is gone looks like it belonged to Teja. The home
+# folder is ignored so that a user name never counts.
+looks_like_teja() {
+    path="$1"
+    case "$path" in
+        "$HOME"/*) path="${path#"$HOME"}" ;;
+        /Users/*/* | /home/*/*) path="${path#/*/*/}"; path="/$path" ;;
+    esac
+    case "$path" in
+        */[Tt][Ee][Jj][Aa]/* | */[Tt][Ee][Jj][Aa][-._]*/*) return 0 ;;
+    esac
+    return 1
+}
+
+# Print "line<TAB>standalone<TAB>path" for every live dofile("/.../init.lua") in
+# a Lua file. standalone is 1 when the call is the only code on its line, so the
+# whole line can go without breaking the code around it.
+scan_loaders() {
+    LC_ALL=C awk '
+        # Drop comments and long strings from one line. closer carries an
+        # unfinished block over to the next line.
+        function code_of(s,    out, i, q, eq) {
+            out = ""
+            while (1) {
+                if (closer != "") {
+                    i = index(s, closer)
+                    if (!i) return out
+                    s = substr(s, i + length(closer))
+                    closer = ""
+                }
+                if (!match(s, /["\047]|--|\[=*\[/)) return out s
+                out = out substr(s, 1, RSTART - 1)
+                s = substr(s, RSTART)
+                q = substr(s, 1, 1)
+                if (q == "-") {
+                    s = substr(s, 3)
+                    if (!match(s, /^\[=*\[/)) return out
+                    out = out " "
+                } else if (q == "[") {
+                    match(s, /^\[=*\[/)
+                    out = out "[[]]"
+                } else {
+                    i = 2
+                    while (i <= length(s) && substr(s, i, 1) != q) {
+                        if (substr(s, i, 1) == "\\") i++
+                        i++
+                    }
+                    out = out substr(s, 1, i)
+                    s = substr(s, i + 1)
+                    continue
+                }
+                eq = substr(s, 2, RLENGTH - 2)
+                s = substr(s, RLENGTH + 1)
+                closer = "]" eq "]"
+            }
+        }
+        {
+            line = $0
+            sub(/\r$/, "", line)
+            whole = (closer == "")
+            code = code_of(line)
+            if (closer != "") whole = 0
+            # The line finishes an expression started above it.
+            if (previous ~ /([=(,{]|\.\.)[ \t]*$/) whole = 0
+
+            rest = code
+            before = ""
+            while (match(rest, /dofile[ \t]*\(?[ \t]*["\047]/)) {
+                before = before substr(rest, 1, RSTART - 1)
+                call = substr(rest, RSTART, RLENGTH)
+                rest = substr(rest, RSTART + RLENGTH)
+                end = index(rest, substr(call, length(call), 1))
+                if (!end) break
+                path = substr(rest, 1, end - 1)
+                rest = substr(rest, end + 1)
+                after = rest
+                closed = 1
+                if (index(call, "(")) closed = sub(/^[ \t]*\)/, "", after)
+                alone = whole && closed && before ~ /^[ \t]*$/ && after ~ /^[ \t]*;?[ \t]*$/
+                if (path ~ /^\/(.*\/)?init\.lua$/ && before !~ /[A-Za-z0-9_]$/)
+                    printf "%d\t%d\t%s\n", NR, alone, path
+                before = before call path
+            }
+            if (code !~ /^[ \t]*$/) previous = code
+        }
+    ' "$1"
+}
+
+# Print a file without the given ascending line numbers. head and tail copy
+# bytes, so a missing final newline or odd encoding survives.
+without_lines() {
+    file="$1"
+    shift
+    start=1
+    for number in "$@"; do
+        count=$((number - start))
+        if [ "$count" -gt 0 ]; then
+            tail -n "+$start" "$file" | head -n "$count" || return 1
+        fi
+        start=$((number + 1))
+    done
+    tail -n "+$start" "$file"
+}
+
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --dry-run) dry_run=1 ;;
+        --purge) purge=1 ;;
+        --all) all=1 ;;
+        --no-reload) reload=0 ;;
+        -h | --help) usage; exit 0 ;;
+        *) warn "unknown argument: $1"; usage >&2; exit 2 ;;
+    esac
+    shift
+done
+
+[ -n "${HOME:-}" ] || die "HOME is not set"
+script="$(resolve_file "$0")" || die "cannot locate this script"
+root="$(cd -P "$(dirname "$script")/.." && pwd)"
+if [ ! -f "$root/runtime.lua" ] || [ ! -f "$root/bin/teja" ]; then
+    die "$root is not a Teja install"
+fi
+
+[ "$dry_run" -eq 0 ] || say "Dry run: nothing will be changed."
+say "Teja install: $root"
+
+# --- Hammerspoon config -----------------------------------------------------
+
+config="$(defaults read "$domain" MJConfigFile 2>/dev/null || true)"
+case "$config" in
+    '') config="$HOME/.hammerspoon/init.lua" ;;
+    '~/'*) config="$HOME/${config#??}" ;;
+esac
+
+remove=
+attention=0
+if [ ! -f "$config" ]; then
+    say "No Hammerspoon config at $config."
+else
+    # Edit the real file so that a config linked from a dotfiles repo stays linked.
+    real_config="$(resolve_file "$config")" || die "cannot resolve $config"
+    [ -r "$real_config" ] || die "cannot read $real_config"
+    loaders="$(scan_loaders "$real_config")" || die "cannot scan $real_config"
+
+    while IFS="$tab" read -r number alone path; do
+        [ -n "$number" ] || continue
+        resolved="$(resolve_file "$path")" || resolved=
+        if [ "$resolved" = "$root/init.lua" ]; then
+            if [ "$alone" -eq 1 ]; then
+                remove="$remove $number"
+                say "Loader on line $number: $path"
+            else
+                attention=1
+                warn "line $number of $config loads Teja as part of other code; edit it by hand"
+            fi
+        elif [ -n "$resolved" ] && [ -e "$resolved" ]; then
+            if [ -f "${resolved%/*}/runtime.lua" ] && [ -f "${resolved%/*}/bin/teja" ]; then
+                say "Keeping line $number, which loads another copy of Teja: $path"
+                [ "$purge" -eq 0 ] || warn "--purge also clears the settings used by $path"
+            fi
+        elif looks_like_teja "$path"; then
+            if [ "$all" -eq 1 ] && [ "$alone" -eq 1 ]; then
+                remove="$remove $number"
+                say "Stale loader on line $number: $path"
+            elif [ "$all" -eq 1 ]; then
+                attention=1
+                warn "line $number of $config loads a missing file as part of other code; edit it by hand"
+            else
+                say "Line $number loads a missing file: $path (use --all to remove it)"
+            fi
+        fi
+    done <<EOF
+$loaders
+EOF
+
+    if [ -z "$remove" ]; then
+        say "No loader line to remove from $config."
+    elif [ "$dry_run" -eq 1 ]; then
+        say "Would back up $config and remove line(s):$remove"
+    else
+        [ -w "$real_config" ] || die "$real_config is not writable"
+        backup="$config.teja-backup-$(date +%Y%m%d%H%M%S)"
+        suffix=
+        while [ -e "$backup$suffix" ] || [ -L "$backup$suffix" ]; do
+            suffix="-$((${suffix#-} + 1))"
+        done
+        backup="$backup$suffix"
+        cp -p "$real_config" "$backup" || die "cannot back up $config"
+        tmp="$(mktemp "$(dirname "$real_config")/.teja-uninstall.XXXXXX")" || die "cannot create a temporary file"
+        # Copy first so the replacement keeps the original file mode.
+        cp -p "$real_config" "$tmp" || die "cannot copy $real_config"
+        # shellcheck disable=SC2086 # remove is a list of line numbers
+        without_lines "$real_config" $remove > "$tmp" || die "cannot write $tmp"
+        mv -f "$tmp" "$real_config" || die "cannot replace $real_config"
+        tmp=
+        say "Removed line(s)$remove from $config."
+        say "Backup: $backup"
+    fi
+fi
+
+# --- CLI link ---------------------------------------------------------------
+
+cli="$HOME/.local/bin/teja"
+if [ -L "$cli" ]; then
+    cli_target="$(resolve_file "$cli")" || cli_target=
+    case "$cli_target" in
+        "$root"/*)
+            if [ "$dry_run" -eq 1 ]; then
+                say "Would remove $cli"
+            else
+                rm -f "$cli"
+                say "Removed $cli"
+            fi
+            ;;
+        *) say "Keeping $cli, which does not link to this install." ;;
+    esac
+elif [ -e "$cli" ]; then
+    say "Keeping $cli, which is not a symlink."
+fi
+
+# --- Reload, then settings --------------------------------------------------
+
+running=0
+if pgrep -x Hammerspoon >/dev/null 2>&1; then running=1; fi
+
+if [ -n "$remove" ] && [ "$running" -eq 1 ]; then
+    if [ "$reload" -eq 0 ]; then
+        say "Teja keeps running until you reload Hammerspoon."
+    elif [ "$dry_run" -eq 1 ]; then
+        say "Would reload Hammerspoon"
+    elif open -g 'hammerspoon://teja-action?action=reload'; then
+        say "Reloading Hammerspoon."
+        # Teja saves teja.session as it shuts down, so let that finish before
+        # the settings are deleted.
+        [ "$purge" -eq 0 ] || sleep 2
+    else
+        attention=1
+        warn "could not reload Hammerspoon; reload it from its menu"
+    fi
+fi
+
+if [ "$purge" -eq 1 ]; then
+    if [ "$running" -eq 1 ] && [ "$reload" -eq 0 ]; then
+        warn "Teja may save settings again if it is still loaded; reload Hammerspoon, then repeat --purge"
+    fi
+    for prefix in teja tiles; do
+        for name in $setting_names; do
+            key="$prefix.$name"
+            defaults read "$domain" "$key" >/dev/null 2>&1 || continue
+            if [ "$dry_run" -eq 1 ]; then
+                say "Would delete setting $key"
+            elif defaults delete "$domain" "$key"; then
+                say "Deleted setting $key"
+            else
+                attention=1
+                warn "could not delete setting $key"
+            fi
+        done
+    done
+else
+    say "Saved settings kept. Use --purge to delete them."
+fi
+
+# --- What is left -----------------------------------------------------------
+
+say ""
+if [ "$attention" -eq 1 ]; then
+    warn "not finished: fix the problems above before deleting $root"
+    exit 1
+fi
+case "$root" in
+    */Cellar/teja/*) say "Last step: brew uninstall teja" ;;
+    *) say "Last step: delete the folder $root" ;;
+esac
