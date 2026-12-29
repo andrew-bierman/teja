@@ -1,0 +1,355 @@
+#!/bin/sh
+# Read-only health check for a Teja install. It reports problems and never changes anything.
+# External tools are called through PATH so tests/doctor_test.sh can replace them.
+set -u
+unset CDPATH
+
+usage() {
+    printf '%s\n' \
+        'Usage: teja-doctor [--strict] [--quiet]' \
+        '' \
+        'Checks that this copy of Teja is complete, that Hammerspoon loads it, and that' \
+        'macOS settings will not get in its way. Nothing is modified.' \
+        '' \
+        '  --strict   exit 1 on warnings as well as failures' \
+        '  --quiet    print only warnings and failures' \
+        '  --help     show this help' \
+        '' \
+        'Exit status: 0 healthy, 1 problems found, 2 bad usage.'
+}
+
+strict=0
+quiet=0
+for arg in "$@"; do
+    case "$arg" in
+        --strict) strict=1 ;;
+        --quiet|-q) quiet=1 ;;
+        --help|-h) usage; exit 0 ;;
+        *)
+            printf 'teja-doctor: unknown option: %s\n' "$arg" >&2
+            usage >&2
+            exit 2
+            ;;
+    esac
+done
+
+green='' yellow='' red='' dim='' reset=''
+if [ -t 1 ] && [ -z "${NO_COLOR+set}" ]; then
+    esc="$(printf '\033')"
+    green="${esc}[32m" yellow="${esc}[33m" red="${esc}[31m" dim="${esc}[2m" reset="${esc}[0m"
+fi
+
+warnings=0
+failures=0
+
+pass() {
+    [ "$quiet" -eq 1 ] || printf '%sok%s    %s\n' "$green" "$reset" "$1"
+}
+
+info() {
+    [ "$quiet" -eq 1 ] || printf '%sinfo%s  %s\n' "$dim" "$reset" "$1"
+}
+
+# warn and fail take the problem and a one-line fix.
+warn() {
+    warnings=$((warnings + 1))
+    printf '%swarn%s  %s\n      fix: %s\n' "$yellow" "$reset" "$1" "$2"
+}
+
+fail() {
+    failures=$((failures + 1))
+    printf '%sfail%s  %s\n      fix: %s\n' "$red" "$reset" "$1" "$2"
+}
+
+finish() {
+    if [ "$quiet" -eq 0 ]; then
+        printf '\n%s failed, %s warned\n' "$failures" "$warnings"
+    fi
+    [ "$failures" -eq 0 ] || exit 1
+    [ "$strict" -eq 0 ] || [ "$warnings" -eq 0 ] || exit 1
+    exit 0
+}
+
+# Same symlink walk as bin/teja: prints the physical directory above the script's bin/.
+resolve_root() {
+    target="$1"
+    while [ -L "$target" ]; do
+        dir="$(cd -P "$(dirname "$target")" && pwd)"
+        link="$(readlink "$target")"
+        case "$link" in
+            /*) target="$link" ;;
+            *) target="$dir/$link" ;;
+        esac
+    done
+    cd -P "$(dirname "$target")/.." && pwd
+}
+
+canonical_dir() {
+    (cd -P "$1" 2>/dev/null && pwd)
+}
+
+read_default() {
+    defaults read "$1" "$2" 2>/dev/null
+}
+
+is_on() {
+    case "$1" in
+        1|true|TRUE|yes|YES) return 0 ;;
+    esac
+    return 1
+}
+
+is_teja_root() {
+    [ -f "$1/init.lua" ] && [ -f "$1/layout.lua" ] && grep -q 'teja\.' "$1/runtime.lua" 2>/dev/null
+}
+
+# Prints "path <file>" for each uncommented dofile of a literal .../init.lua, and
+# "indirect <line>" for other code that seems to load Teja but cannot be resolved here.
+config_loaders() {
+    awk '
+        function strip(line,    out, i, c, rest, quote, at) {
+            out = ""; quote = ""; i = 1
+            while (i <= length(line)) {
+                rest = substr(line, i)
+                if (closer != "") {
+                    at = index(rest, closer)
+                    if (!at) break
+                    i += at + length(closer) - 1
+                    closer = ""
+                    continue
+                }
+                c = substr(rest, 1, 1)
+                if (quote != "") {
+                    if (c == "\\") {
+                        out = out substr(rest, 1, 2)
+                        i += 2
+                        continue
+                    }
+                    if (c == quote) quote = ""
+                } else if (substr(rest, 1, 2) == "--") {
+                    if (!match(rest, /^--\[=*\[/)) break
+                    closer = "]" substr(rest, 4, RLENGTH - 4) "]"
+                    i += RLENGTH
+                    continue
+                } else if (c == "\"" || c == "\047") {
+                    quote = c
+                }
+                out = out c
+                i++
+            }
+            return out
+        }
+        BEGIN {
+            closer = ""
+            loader = "dofile[ \t]*[(,]?[ \t]*(\"[^\"]*\"|\047[^\047]*\047)"
+        }
+        {
+            line = strip($0)
+            rest = line
+            found = 0
+            while (match(rest, loader)) {
+                call = substr(rest, RSTART, RLENGTH)
+                rest = substr(rest, RSTART + RLENGTH)
+                path = substr(call, index(call, substr(call, length(call), 1)) + 1)
+                path = substr(path, 1, length(path) - 1)
+                if (path ~ /(^|\/)init\.lua$/ && rest !~ /^[ \t]*\.\./) {
+                    print "path " path
+                    found = 1
+                }
+            }
+            if (!found && tolower(line) ~ /teja/ && line ~ /dofile|loadfile|require/) print "indirect " line
+        }
+    ' "$1"
+}
+
+if [ "$(uname -s)" != Darwin ]; then
+    fail "Teja only runs on macOS; this is $(uname -s)" "run teja-doctor on the Mac where Teja is installed"
+    finish
+fi
+
+root="$(resolve_root "$0")"
+version="$(tr -d '[:space:]' 2>/dev/null < "$root/VERSION")"
+info "Teja ${version:-unknown version} at $root, macOS $(sw_vers -productVersion 2>/dev/null)"
+
+# Homebrew's Cellar path changes on every upgrade, so suggest the stable opt path instead.
+load_root="$root"
+rebuild="cd \"$root\" && sh build-settings.sh"
+link_cli="mkdir -p ~/.local/bin && ln -sf \"$root/bin/teja\" ~/.local/bin/teja"
+case "$root" in
+    */Cellar/teja/*)
+        rebuild='brew reinstall teja'
+        link_cli='brew link teja'
+        opt="${root%%/Cellar/teja/*}/opt/teja/libexec"
+        [ "$(canonical_dir "$opt")" != "$root" ] || load_root="$opt"
+        ;;
+esac
+loader_line="dofile(\"$load_root/init.lua\")"
+
+missing=''
+for file in init.lua runtime.lua layout.lua rules.lua session.lua settings.lua; do
+    [ -f "$root/$file" ] || missing="$missing $file"
+done
+if [ -z "$missing" ]; then
+    pass 'Teja core files are present'
+else
+    fail "Teja core files are missing from $root:$missing" 'reinstall Teja, or run git status in your checkout'
+fi
+
+hammerspoon=''
+for app in /Applications/Hammerspoon.app "$HOME/Applications/Hammerspoon.app"; do
+    if [ -d "$app" ]; then
+        hammerspoon="$app"
+        break
+    fi
+done
+if [ -n "$hammerspoon" ]; then
+    pass "Hammerspoon is installed at $hammerspoon"
+else
+    fail 'Hammerspoon.app is not in /Applications or ~/Applications' 'brew install --cask hammerspoon'
+fi
+
+running=0
+if pgrep -x Hammerspoon >/dev/null 2>&1; then
+    running=1
+    pass 'Hammerspoon is running'
+else
+    warn 'Hammerspoon is not running, so nothing is tiled' 'open -a Hammerspoon'
+fi
+
+default_config="$HOME/.hammerspoon/init.lua"
+config="$(read_default org.hammerspoon.Hammerspoon MJConfigFile)"
+# shellcheck disable=SC2088 # Hammerspoon stores the tilde itself.
+case "$config" in
+    '') config="$default_config" ;;
+    '~/'*) config="$HOME/${config#??}" ;;
+esac
+if [ "$config" != "$default_config" ]; then
+    info "Hammerspoon uses a custom config, $config; install.sh only edits $default_config"
+fi
+config_dir="$(dirname "$config")"
+
+loaders=0
+stale=0
+indirect=0
+
+check_loader() {
+    case "$1" in
+        /*) target="$1" ;;
+        *) target="$config_dir/$1" ;;
+    esac
+    if [ ! -f "$target" ]; then
+        case "$1" in
+            *[Tt][Ee][Jj][Aa]*)
+                stale=$((stale + 1))
+                fail "$config loads $1, which does not exist; a failed dofile stops the rest of that config" \
+                    "remove that line and make sure this one is there once: $loader_line"
+                ;;
+            *)
+                warn "$config loads $1, which does not exist; the error can stop Teja from loading" \
+                    'correct or remove that line'
+                ;;
+        esac
+        return
+    fi
+    loaded="$(canonical_dir "$(dirname "$target")")"
+    if [ "$loaded" = "$root" ]; then
+        loaders=$((loaders + 1))
+        case "$1" in
+            */Cellar/*)
+                warn "$config loads Teja from a versioned Homebrew path that the next upgrade removes" \
+                    "replace that line with: $loader_line"
+                ;;
+            *) pass "$config loads this copy of Teja" ;;
+        esac
+    elif is_teja_root "$loaded"; then
+        loaders=$((loaders + 1))
+        warn "$config loads a different copy of Teja, $loaded" "to use this copy, replace that line with: $loader_line"
+    fi
+}
+
+if [ ! -r "$config" ]; then
+    fail "Hammerspoon config $config is missing or unreadable, so Teja never loads" "create it with this line: $loader_line"
+elif [ "$(canonical_dir "$config_dir")/$(basename "$config")" = "$root/init.lua" ]; then
+    pass 'Hammerspoon uses this copy of Teja as its config'
+else
+    entries="$(config_loaders "$config")"
+    while IFS= read -r entry; do
+        case "$entry" in
+            'path '*) check_loader "${entry#path }" ;;
+            'indirect '*) indirect=$((indirect + 1)) ;;
+        esac
+    done <<LOADERS
+$entries
+LOADERS
+    if [ "$loaders" -gt 1 ]; then
+        fail "$config loads Teja $loaders times, which doubles its shortcuts and menu bar item" \
+            "keep only this line: $loader_line"
+    elif [ "$loaders" -eq 0 ] && [ "$indirect" -gt 0 ]; then
+        warn "$config seems to load Teja through an expression that teja-doctor cannot check" \
+            "if Teja does not start, use: $loader_line"
+    elif [ "$loaders" -eq 0 ] && [ "$stale" -eq 0 ]; then
+        fail "$config does not load Teja" "add this line to $config: $loader_line"
+    fi
+fi
+
+settings_app="$root/.build/Teja Settings.app"
+helper="$settings_app/Contents/MacOS/TejaSettings"
+if [ ! -f "$helper" ] || [ ! -x "$helper" ]; then
+    warn 'The Teja Settings app is missing or not executable, so Settings opens a plain menu instead' "$rebuild"
+elif codesign --verify --deep --strict "$settings_app" >/dev/null 2>&1; then
+    pass 'The Teja Settings app is built and signed'
+else
+    warn 'The Teja Settings app has an invalid signature, so macOS may refuse to open it' "$rebuild"
+fi
+
+cli="$(command -v teja 2>/dev/null)"
+if [ -n "$cli" ]; then
+    cli_root="$(resolve_root "$cli")"
+    if [ "$cli_root" = "$root" ]; then
+        pass "The teja command is $cli"
+    else
+        warn "The teja command is $cli, which belongs to $cli_root" "$link_cli (and check the order of PATH)"
+    fi
+elif [ -x "$HOME/.local/bin/teja" ]; then
+    # shellcheck disable=SC2016 # $HOME and $PATH are for the user's shell profile.
+    warn 'The teja command is installed in ~/.local/bin, which is not on PATH' \
+        'add this to your shell profile: export PATH="$HOME/.local/bin:$PATH"'
+else
+    warn 'The teja command is not on PATH' "$link_cli"
+fi
+
+accessibility='System Settings > Privacy & Security > Accessibility'
+state=''
+if [ "$running" -eq 1 ] && command -v hs >/dev/null 2>&1; then
+    state="$(hs -c 'print(hs.accessibilityState())' 2>/dev/null </dev/null)"
+fi
+case "$state" in
+    *true*) pass 'Hammerspoon has Accessibility permission' ;;
+    *false*) fail 'Hammerspoon has no Accessibility permission, so it cannot move windows' "turn on Hammerspoon in $accessibility" ;;
+    *) info "Could not check Accessibility permission; make sure Hammerspoon is on in $accessibility" ;;
+esac
+
+if is_on "$(read_default com.apple.WindowManager GloballyEnabled)"; then
+    warn 'Stage Manager is on and moves windows that Teja has tiled' \
+        'turn off Stage Manager in System Settings > Desktop & Dock'
+else
+    pass 'Stage Manager is off'
+fi
+
+if is_on "$(read_default com.apple.spaces spans-displays)"; then
+    warn 'Displays share one Space, but Teja keeps a layout for each display and Desktop' \
+        'turn on "Displays have separate Spaces" in System Settings > Desktop & Dock, then log out and back in'
+else
+    pass 'Displays have separate Spaces'
+fi
+
+# macOS reorders Spaces unless this is explicitly off, so an unset value also counts as on.
+case "$(read_default com.apple.dock mru-spaces)" in
+    0|false|FALSE|no|NO) pass 'Desktops keep a fixed order' ;;
+    *)
+        warn 'macOS reorders Desktops by recent use, so teja goto and teja space numbers shift' \
+            'turn off "Automatically rearrange Spaces based on most recent use" in System Settings > Desktop & Dock'
+        ;;
+esac
+
+finish
