@@ -194,6 +194,22 @@ write_config 'dofile("other/init.lua")' "dofile(\"$root/init.lua\")"
 doctor --strict
 exits 0
 
+begin 'missing dofile target that is not Teja'
+write_config 'dofile("gone/init.lua")' "dofile(\"$root/init.lua\")"
+doctor
+exits 0
+prints 'loads gone/init.lua, which does not exist'
+prints 'correct or remove that line'
+omits 'stops the rest of that config'
+doctor --strict
+exits 1
+
+begin 'loader passed to pcall after a one-line block comment'
+write_config "--[[ old ]] pcall(dofile, \"$root/init.lua\")"
+doctor --strict
+exits 0
+prints 'loads this copy of Teja'
+
 begin 'loader built from an expression'
 write_config 'dofile(os.getenv("HOME") .. "/Code/teja/init.lua")'
 doctor
@@ -216,6 +232,13 @@ set_default org.hammerspoon.Hammerspoon.MJConfigFile "$home/custom.lua"
 doctor
 exits 1
 prints "$home/custom.lua does not load Teja"
+
+begin 'MJConfigFile points at Teja itself'
+rm "$home/.hammerspoon/init.lua"
+set_default org.hammerspoon.Hammerspoon.MJConfigFile "$root/init.lua"
+doctor --strict
+exits 0
+prints 'uses this copy of Teja as its config'
 
 begin 'missing core file'
 rm "$root/session.lua"
@@ -243,6 +266,15 @@ doctor
 unset FAKE_CODESIGN_STATUS
 exits 0
 prints 'invalid signature'
+
+# A real /Applications/Hammerspoon.app satisfies the check, so this case only runs without one.
+if [ ! -d /Applications/Hammerspoon.app ]; then
+    begin 'Hammerspoon is not installed'
+    rmdir "$home/Applications/Hammerspoon.app"
+    doctor
+    exits 1
+    prints 'brew install --cask hammerspoon'
+fi
 
 begin 'Hammerspoon is not running'
 FAKE_PGREP_STATUS=1
