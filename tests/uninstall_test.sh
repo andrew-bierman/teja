@@ -153,6 +153,21 @@ printed 'line 1 of'
 printed 'line 3 of'
 printed 'not finished'
 
+begin 'reports a loader that continues the line above it'
+printf 'local teja = ready and\n  dofile("%s/init.lua")\nlocal n = 1 +\n  dofile("%s/init.lua")\n' "$root" "$root" > "$config"
+cp "$config" "$work/before"
+run 1
+same "$config" "$work/before"
+printed 'line 2 of'
+printed 'line 4 of'
+[ "$(backups)" -eq 0 ] || fail 'backup made without a change'
+
+begin 'a name that only ends like a keyword does not hide the loader'
+printf 'local color\ndofile("%s/init.lua")\n' "$root" > "$config"
+printf 'local color\n' > "$work/expected"
+run 0
+same "$config" "$work/expected"
+
 begin 'leaves another copy of Teja alone'
 fake_install "$other"
 rm "$cli"
@@ -171,7 +186,7 @@ run 0
 
 begin 'stale loaders need --all'
 {
-    printf 'dofile("%s/gone/teja/init.lua")\n' "$work"
+    printf 'dofile("%s/gone/teja/init.lua")\n' "$HOME"
     printf 'dofile("/nonexistent/other/init.lua")\n'
 } > "$config"
 cp "$config" "$work/before"
@@ -179,8 +194,11 @@ printf 'dofile("/nonexistent/other/init.lua")\n' > "$work/expected"
 run 0
 same "$config" "$work/before"
 printed 'use --all'
+# The whole path is reported, home folder included.
+printed "Line 1 loads a missing file: $HOME/gone/teja/init.lua"
 run 0 --all
 same "$config" "$work/expected"
+printed "Stale loader on line 1: $HOME/gone/teja/init.lua"
 
 begin 'a user named teja does not make a path a Teja loader'
 printf 'dofile("/Users/teja/gone/init.lua")\n' > "$config"
