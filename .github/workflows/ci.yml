@@ -54,3 +54,12 @@ jobs:
 
       - name: Run E2E suite
         run: luajit e2e.lua
+
+      - name: Test the uninstaller
+        run: |
+          sh tests/uninstall_test.sh
+          # The tests stub the macOS tools. Also remove the real install made above.
+          sh install.sh
+          sh uninstall.sh --no-reload
+          test ! -L "$HOME/.local/bin/teja"
+          ! grep -F "$PWD/init.lua" "$HOME/.hammerspoon/init.lua"
