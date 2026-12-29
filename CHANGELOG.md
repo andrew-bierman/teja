@@ -2,6 +2,16 @@
 
 All notable changes to Teja are documented in this file.
 
+## Unreleased
+
+### Added
+- **Expanded Tinycast launcher pack:** Added 21 Raycast/Tinycast script commands in `integrations/tinycast/` covering `snap` (`left`, `right`, `up`, `down`, `maximize`, `center`), `goto` (`1`–`5`), `space` (`1`–`5`, `new`, `prev`, `next`), `display-next`, and `cheatsheet`.
+- **Cross-surface alignment test:** Added `tests/cli_alignment.lua` (pure Lua/LuaJIT, no Hammerspoon required) to verify alignment across `bin/teja`, `runtime.lua`, `TejaSettings.swift` presets/cheatsheet metadata, `README.md` shortcuts/CLI docs, and `integrations/tinycast/*.sh` scripts.
+- **Architecture documentation:** Added `docs/ARCHITECTURE.md` detailing the module map, tiling/IPC data flows, persistence keys, and extension points.
+
+### Changed
+- **CLI help & error ergonomics:** Improved `bin/teja --help` layout, added per-command help (`teja help <command>` / `teja <command> --help`), and added actionable non-zero error diagnostics with typo and alias suggestions for unknown commands or invalid targets.
+
 ## v0.4.0 - 2026-12-19
 
 ### Added

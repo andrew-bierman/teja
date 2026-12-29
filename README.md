@@ -64,6 +64,7 @@ All shortcuts can be remapped or cleared in **Teja → Settings… → Shortcuts
 | Snap left / right / up / down | `⌃⌥ + Arrow` |
 | Maximize / center window | `⌃⌥↩` / `⌃⌥C` |
 | Move window to next display | `⌃⌥⇧M` |
+| Switch to Desktop 1–5 | Off (Omarchy / Hyprland: `⌥1` – `⌥5`) |
 | Send window to Desktop 1–5 | `⌥⇧1` – `⌥⇧5` |
 | Send window to new Desktop | `⌃⌥⇧N` |
 | Send window to prev / next Desktop | `⌃⌥⌘←` / `⌃⌥⌘→` |
@@ -79,9 +80,9 @@ Switch between **Default (Arrows)**, **Omarchy** (including `⌥1`–`⌥5` Desk
 
 ## CLI & Tinycast
 
-Run `teja --help` (or `bin/teja --help`) for terminal actions (`focus`, `swap`, `snap`, `space`, `goto`, `display-next`, `float`, `retile`, `pause`, `resume`, `toggle-pause`, `split`, `settings`, `cheatsheet`, `reload`, `--version`).
+Run `teja --help` (or `bin/teja --help`) for terminal actions (`focus`, `swap`, `snap`, `space`, `goto`, `display-next`, `float`, `retile`, `pause`, `resume`, `toggle-pause`, `split`, `settings`, `cheatsheet`, `reload`, `help`, `--version`). Per-command help is available via `teja help <command>` or `teja <command> --help`.
 
-For Tinycast, enable **Custom Commands**, then choose **Settings → Commands → Import Raycast Scripts** and select [integrations/tinycast](integrations/tinycast). The pack adds searchable actions including **Pause Teja**, **Resume Teja**, **Teja Toggle Focused Window Floating**, and **Teja Retile This Desktop**.
+For Tinycast, enable **Custom Commands**, then choose **Settings → Commands → Import Raycast Scripts** and select [integrations/tinycast](integrations/tinycast). The pack covers every tiling action, including snaps (**Teja Snap Left Half**, **Teja Maximize Window**, **Teja Center Window**), Desktop switching and moves (**Teja Switch to Desktop 1**, **Teja Send Window to Desktop 1**, **Teja Send Window to New Desktop**), multi-display moves (**Teja Move Window to Next Display**), **Teja Shortcuts Cheatsheet**, **Pause Teja**, **Resume Teja**, **Teja Toggle Focused Window Floating**, and **Teja Retile This Desktop**.
 
 ## Development
 
@@ -95,10 +96,11 @@ luajit rules.lua
 luajit session.lua
 luajit settings.lua
 luajit test.lua
+luajit tests/cli_alignment.lua
 luajit e2e.lua
 ```
 
-Run `./e2e-live.sh` on a Mac with Hammerspoon Accessibility enabled to exercise live Terminal tiling and drag-to-swap via `cua-driver`.
+Run `./e2e-live.sh` on a Mac with Hammerspoon Accessibility enabled to exercise live Terminal tiling and drag-to-swap via `cua-driver`. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the module map, data flows, IPC contracts, and extension points.
 
 - `layout.lua` — layout math and split trees
 - `rules.lua` — window exclusion rules
