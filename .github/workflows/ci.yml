@@ -35,6 +35,15 @@ jobs:
           codesign --verify --deep --strict ".build/Teja Settings.app"
           "$HOME/.local/bin/teja" --help
 
+      - name: Test teja-doctor
+        run: |
+          sh tests/doctor_test.sh
+          # The tests fake the macOS tools. Also run it against the real ones on the install above.
+          report=$(sh bin/teja-doctor) || true
+          printf '%s\n' "$report"
+          printf '%s\n' "$report" | grep -F "loads this copy of Teja"
+          printf '%s\n' "$report" | grep -F "built and signed"
+
       - name: Run Lua unit and integration suites
         run: |
           luajit layout.lua

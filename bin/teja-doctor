@@ -168,7 +168,7 @@ if [ "$(uname -s)" != Darwin ]; then
 fi
 
 root="$(resolve_root "$0")"
-version="$(cat "$root/VERSION" 2>/dev/null | tr -d '[:space:]')"
+version="$(tr -d '[:space:]' 2>/dev/null < "$root/VERSION")"
 info "Teja ${version:-unknown version} at $root, macOS $(sw_vers -productVersion 2>/dev/null)"
 
 # Homebrew's Cellar path changes on every upgrade, so suggest the stable opt path instead.
@@ -218,6 +218,7 @@ fi
 
 default_config="$HOME/.hammerspoon/init.lua"
 config="$(read_default org.hammerspoon.Hammerspoon MJConfigFile)"
+# shellcheck disable=SC2088 # Hammerspoon stores the tilde itself.
 case "$config" in
     '') config="$default_config" ;;
     '~/'*) config="$HOME/${config#??}" ;;
