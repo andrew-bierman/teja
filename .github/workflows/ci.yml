@@ -63,3 +63,24 @@ jobs:
           sh uninstall.sh --no-reload
           test ! -L "$HOME/.local/bin/teja"
           ! grep -F "$PWD/init.lua" "$HOME/.hammerspoon/init.lua"
+
+  # Homebrew builds with the Command Line Tools, which lack Xcode's SwiftUI macro plugins.
+  build-app:
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compile the Swift app with the Command Line Tools, as Homebrew does
+        env:
+          DEVELOPER_DIR: /Library/Developer/CommandLineTools
+        run: |
+          version=$(xcrun --sdk macosx --show-sdk-version)
+          echo "Command Line Tools SDK $version"
+          test "${version%%.*}" -ge 27
+          sh build-settings.sh
+          codesign --verify --deep --strict ".build/Teja Settings.app"
+
+      - name: Compile the Swift app with Xcode
+        run: |
+          rm -rf .build
+          sh build-settings.sh
