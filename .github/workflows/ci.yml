@@ -16,7 +16,7 @@ jobs:
         run: brew install luajit
 
       - name: Check shell scripts
-        run: sh -n bin/teja build-icon.sh build-settings.sh install.sh e2e-live.sh integrations/tinycast/*.sh
+        run: sh -n bin/teja bin/teja-autoupdate build-icon.sh build-settings.sh install.sh e2e-live.sh integrations/tinycast/*.sh
 
       - name: Build icon assets
         run: |
@@ -51,6 +51,8 @@ jobs:
           luajit session.lua
           luajit settings.lua
           luajit test.lua
+          luajit update_test.lua
+          sh tests/autoupdate_test.sh
 
       - name: Run E2E suite
         run: luajit e2e.lua
@@ -79,6 +81,22 @@ jobs:
           test "${version%%.*}" -ge 27
           sh build-settings.sh
           codesign --verify --deep --strict ".build/Teja Settings.app"
+
+      - name: Check the appcast scripts with a throwaway key
+        run: |
+          # A release signs with the real key; this proves the same scripts work, with a key made here.
+          key=$(openssl rand -base64 32)
+          public=$(SEED="$key" xcrun swift -e 'import CryptoKit; import Foundation
+          let seed = Data(base64Encoded: ProcessInfo.processInfo.environment["SEED"]!)!
+          print(try! Curve25519.Signing.PrivateKey(rawRepresentation: seed).publicKey.rawRepresentation.base64EncodedString())')
+          app=".build/Teja Settings.app"
+          /usr/libexec/PlistBuddy -c "Set :SUPublicEDKey $public" "$app/Contents/Info.plist"
+          codesign --force --sign - "$app"
+          version=$(tr -d '[:space:]' < VERSION)
+          mkdir -p .build/appcast
+          ditto -c -k --keepParent "$app" ".build/appcast/Teja-$version.zip"
+          SPARKLE_ED_PRIVATE_KEY="$key" SPARKLE_BIN="$PWD/.build/sparkle-2.10.1/bin" \
+            scripts/make-appcast.sh "$version" ".build/appcast/Teja-$version.zip" .build/appcast/appcast.xml
 
       - name: Compile the Swift app with Xcode
         run: |

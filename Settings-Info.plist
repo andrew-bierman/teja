@@ -9,4 +9,8 @@
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleIconFile</key><string>AppIcon</string>
 <key>LSUIElement</key><true/>
+<key>LSMinimumSystemVersion</key><string>14.0</string>
+<key>SUFeedURL</key><string>https://github.com/andrew-bierman/teja/releases/latest/download/appcast.xml</string>
+<key>SUPublicEDKey</key><string>hw7eybDNyXts81PsnmK7xjGjV3ZGmNixfFp77iCiHQc=</string>
+<key>SUEnableAutomaticChecks</key><true/>
 </dict></plist>

@@ -2,6 +2,13 @@
 
 All notable changes to Teja are documented in this file.
 
+## v0.5.0 - 2026-12-30
+
+### Added
+- **Automatic updates:** `teja autoupdate on` installs Teja, Lua included, as `~/Applications/Teja Settings.app` and keeps it current from GitHub releases with Sparkle. Hammerspoon reloads once an update is in place, keeping your layouts. Run it once; `teja autoupdate off` or **Teja → More → Install updates automatically** stops the checks.
+- **Check for Updates…** in **Teja → More**.
+- Releases now ship a universal app zip and a signed `appcast.xml`.
+
 ## v0.4.2 - 2026-12-30
 
 ### Fixed
