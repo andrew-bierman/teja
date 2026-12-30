@@ -23,6 +23,7 @@ local function addWindow(id, app, title)
     function window:id() return id end
     function window:application() return app end
     function window:isStandard() return true end
+    function window:isFullScreen() return false end
     function window:title() return self.titleText end
     function window:screen() return self.display end
     function window:frame() return self.rect end

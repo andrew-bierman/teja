@@ -12,6 +12,7 @@ local function addWindow(id)
     function window:id() return id end
     function window:application() return app end
     function window:isStandard() return true end
+    function window:isFullScreen() return self.fullscreen == true end
     function window:title() return "Terminal" end
     function window:screen() return self.display or screen end
     function window:frame() return self.rect end
@@ -27,7 +28,14 @@ end
 
 local filter = {
     setOverrideFilter = function(self) return self end,
-    getWindows = function() return windows end,
+    -- Real Hammerspoon drops native full-screen windows, but still delivers that event's windowMoved.
+    getWindows = function()
+        local allowed = {}
+        for i = 1, table.maxn(windows) do
+            if windows[i] and not windows[i].fullscreen then table.insert(allowed, windows[i]) end
+        end
+        return allowed
+    end,
     -- Real Hammerspoon always answers false here once a filter has subscribers.
     isWindowAllowed = function() return false end,
     subscribe = function(_, event, callback)
@@ -489,9 +497,143 @@ do
     hs.timer.doAfter = realAfter
 end
 
+-- Full-screen windows are never moved, resized or counted.
+do
+    local realAfter = hs.timer.doAfter
+    local timers = {}
+    hs.timer.doAfter = function(delay, fn)
+        local timer = {fn = fn, delay = delay}
+        function timer:stop() self.stopped = true end
+        table.insert(timers, timer)
+        return timer
+    end
+    local function settle()
+        while #timers > 0 do
+            local timer = table.remove(timers, 1)
+            if not timer.stopped then timer.fn() end
+        end
+    end
+    local screenFrame = {x = 0, y = 25, w = 1200, h = 675}
+    local fullFrame = {x = 0, y = 0, w = 1200, h = 700}
+    local activeSpace, spaceTypes = 12, {[12] = "user", [99] = "fullscreen"}
+    local realActive, realType = hs.spaces.activeSpaceOnScreen, hs.spaces.spaceType
+    hs.spaces.activeSpaceOnScreen = function() return activeSpace end
+    hs.spaces.spaceType = function(id) return spaceTypes[id] end
+    local display = {id = function() return 1 end, frame = function() return screenFrame end,
+        fullFrame = function() return fullFrame end}
+    local function act(action) urlEvents["teja-action"]("teja-action", {action = action}) end
+    for key in pairs(windows) do windows[key] = nil end
+    held, pointer = false, {x = 600, y = 300}
+    local first, second = addWindow(11), addWindow(12)
+    first.display, second.display = display, display
+    focused = second
+    events.changed()
+    clock = clock + 10000000000
+    settle()
+    local tiled, other = second.rect, first.rect
+    assert(tiled.x > 0 and other.w < 700, "precondition: two tiles")
+
+    local function assertUntouched(label, frame)
+        local writes, moved = second.writes, false
+        function second:moveToScreen() moved = true end
+        for _, action in ipairs({"snap_left", "snap_maximize", "snap_center", "float", "swap",
+            "swap_left", "display_next", "space_next", "space_new", "retile"}) do
+            act(action)
+            settle()
+        end
+        second.moveToScreen = nil
+        assert(second.writes == writes and second.rect == frame and not moved, label .. " window was moved")
+    end
+
+    -- Native full screen (green button, browser video): its own Space, flag set, windowMoved still delivered.
+    local movedToSpace
+    hs.spaces.moveWindowToSpace = function(window) movedToSpace = window end
+    second.fullscreen, second.rect, activeSpace = true, {x = 0, y = 0, w = 1200, h = 700}, 99
+    local full, writes = second.rect, first.writes
+    clock = clock + 5000000000
+    events.moved(second)
+    events.changed()
+    settle()
+    assert(first.writes == writes, "windows behind a full-screen Space were moved")
+    assertUntouched("native full-screen", full)
+    assert(not movedToSpace, "a full-screen window cannot be sent to another Desktop")
+
+    -- Back on the Desktop while the other app stays full screen: it is not counted.
+    activeSpace = 12
+    events.changed()
+    settle()
+    assert(first.rect.w == 1200, "a full-screen window must not be counted in the layout")
+
+    -- Leaving full screen: no writes until the animation settles, then the old tile comes back.
+    second.fullscreen, second.rect = false, {x = 100, y = 80, w = 900, h = 500}
+    local midway = second.rect
+    writes = second.writes
+    events.moved(second)
+    act("snap_left")
+    events.changed()
+    assert(second.writes == writes and second.rect == midway, "window was moved during the exit transition")
+    second.rect = tiled
+    settle()
+    assert(second.rect.x == tiled.x and second.rect.w == tiled.w,
+        "leaving full screen must return the window to its tile")
+    assert(first.rect.w == other.w, "the neighbour must make room again")
+
+    -- Full screen and straight back: the neighbour must not expand and then shrink again mid-animation.
+    second.fullscreen, second.rect, activeSpace = true, {x = 0, y = 0, w = 1200, h = 700}, 99
+    events.moved(second)
+    events.changed()
+    settle()
+    second.fullscreen, second.rect, activeSpace = false, tiled, 12
+    writes = first.writes
+    events.moved(second)
+    events.changed()
+    for _, timer in ipairs(timers) do
+        if timer.delay < 1 and not timer.stopped then timer.stopped = true; timer.fn() end
+    end
+    assert(first.writes == writes, "the layout changed during the exit transition")
+    settle()
+
+    -- Borderless full screen (games, non-native full screen) reports isFullScreen=false.
+    clock = clock + 5000000000
+    second.rect = {x = 0, y = 0, w = 1200, h = 700}
+    full = second.rect
+    events.moved(second)
+    events.changed()
+    settle()
+    assertUntouched("borderless full-screen", full)
+    assert(first.rect.w == 1200, "a borderless full-screen window must not be counted")
+    second.rect = tiled
+    events.moved(second)
+    events.changed()
+    settle()
+    assert(second.rect.x == tiled.x and first.rect.w == other.w, "borderless window must rejoin its tile")
+
+    -- With menu bar and Dock hidden, a lone maximized tile has the same frame but is still tiled.
+    screenFrame = fullFrame
+    windows[2] = nil
+    events.changed()
+    settle()
+    assert(first.rect.w == 1200 and first.rect.h == 700)
+    windows[2] = second
+    events.changed()
+    settle()
+    assert(first.rect.w < 700, "Teja's own maximized tile must not count as full screen")
+    -- A tiled window that jumps to cover that screen is full screen.
+    clock = clock + 5000000000
+    second.rect = {x = 0, y = 0, w = 1200, h = 700}
+    full, writes = second.rect, second.writes
+    events.moved(second)
+    events.changed()
+    settle()
+    assert(second.writes == writes and second.rect == full and first.rect.w == 1200)
+
+    hs.spaces.activeSpaceOnScreen, hs.spaces.spaceType = realActive, realType
+    hs.timer.doAfter = realAfter
+end
+
 -- display_next on a window without an Accessibility id must be a no-op, not a Lua error.
 do
-    local idless = {id = function() return nil end, application = function() return app end,
+    local idless = {id = function() return nil end, isFullScreen = function() return false end, application = function() return app end,
         screen = function() return screen end, frame = function() return {x = 0, y = 0, w = 10, h = 10} end,
         moveToScreen = function() error("must not move") end}
     focused = idless

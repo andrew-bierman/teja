@@ -2,6 +2,13 @@
 
 All notable changes to Teja are documented in this file.
 
+## v0.4.2 - 2026-12-30
+
+### Fixed
+- **Full-screen apps:** Teja no longer moves, resizes or counts full-screen windows. Entering full screen used to mark the window as manually placed, so it stayed floating after you left full screen, and snap, float, move-to-display and send-to-Desktop shortcuts acted on full-screen windows.
+- **Borderless full screen:** Windows that cover the whole display without macOS full screen (games, non-native full screen) are left alone too.
+- **Exiting full screen:** Teja waits a second for the macOS animation before it lays out windows again, and it does not tile on a full-screen Space.
+
 ## v0.4.1 - 2026-12-29
 
 ### Added

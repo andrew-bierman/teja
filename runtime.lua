@@ -143,10 +143,45 @@ hs.shutdownCallback = function()
     if previousShutdown then previousShutdown() end
 end
 
+-- Native full screen is an Accessibility flag. Borderless full screen (games, non-native) only shows in the frame.
+local function coversScreen(window)
+    local screen = window:screen()
+    if not screen then return false end
+    local frame, full = window:frame(), screen:fullFrame()
+    if Layout.frameChanged(frame, full) then return false end
+    if Layout.frameChanged(screen:frame(), full) then return true end
+    -- With the menu bar and Dock hidden a maximized tile looks the same, so it must have grown on its own.
+    local last = placed[window:id()]
+    return last ~= nil and Layout.frameChanged(last.frame, frame)
+end
+
+local schedule
+-- leaving[id] holds a timer while macOS animates a window out of full screen.
+local wasFullScreen, leaving = {}, {}
+local function fullScreen(window)
+    local id = window:id()
+    if window:isFullScreen() or coversScreen(window) then
+        if id then
+            wasFullScreen[id] = true
+            if leaving[id] then leaving[id]:stop(); leaving[id] = nil end
+        end
+        return true
+    end
+    if id and wasFullScreen[id] then
+        wasFullScreen[id] = nil
+        leaving[id] = hs.timer.doAfter(1, function()
+            leaving[id], previous = nil, {}
+            schedule()
+        end)
+    end
+    return leaving[id] ~= nil
+end
+
 local function exclusion(window)
     local app = window:application()
     local bundle, id = app and app:bundleID(), window:id()
     if not id or not appEnabled(bundle) then return "App is set to float" end
+    if fullScreen(window) then return "Full screen" end
     local popup = popupSizes[bundle]
     return Rules.exclusion({enabled=true, titles=titleRules(bundle), popup=popup}, {
         standard=window:isStandard(), title=window:title() or "",
@@ -259,7 +294,14 @@ local function swapOrder(first, second, screen)
     previous[screen:id()] = nil
 end
 
+local function onFullScreenSpace(screen)
+    local space = hs.spaces.spaceType and hs.spaces.activeSpaceOnScreen(screen)
+    return space and hs.spaces.spaceType(space) == "fullscreen"
+end
+
 local function reflow()
+    -- The timer that ends a full-screen exit schedules the next reflow.
+    if next(leaving) then return end
     if settlingSnap or hs.eventtap.checkMouseButtons().left then
         queuedReflow = true
         return
@@ -317,6 +359,8 @@ local function reflow()
     end
 
     for id, group in pairs(displays) do
+        -- The filter's cached window list can lag the switch to a full-screen Space.
+        if onFullScreenSpace(group.screen) then goto continue end
         table.sort(group.windows, function(a, b) return order[a:id()] < order[b:id()] end)
         for _, window in ipairs(group.windows) do table.insert(group.ids, window:id()) end
         local area = group.screen:frame()
@@ -423,6 +467,7 @@ local function reflow()
         elseif #regions == 0 then
             for _, window in ipairs(group.windows) do diagnoseStatus(window, "macOS snap occupies the display") end
         end
+        ::continue::
     end
     previous = nextMembership
     if nextAdmission or rejected then
@@ -433,7 +478,7 @@ local function reflow()
     end
 end
 
-local function schedule()
+function schedule()
     if paused then return end
     if pending then pending:stop() end
     -- shortcut: 250 ms lets most titles settle, add an app-specific delay if needed.
@@ -458,7 +503,8 @@ lifetime:subscribe(events.windowDestroyed, function(window)
         order[id] = nil
         placed[id] = nil
         firstSeen[id], openingSizes[id], snappedSides[id], tracedStatus[id], minimumSizes[id] = nil, nil, nil, nil, nil
-        selfMovedAt[id] = nil
+        selfMovedAt[id], wasFullScreen[id] = nil, nil
+        if leaving[id] then leaving[id]:stop(); leaving[id] = nil; schedule() end
         if placementTimers[id] then placementTimers[id]:stop(); placementTimers[id] = nil end
         for key, tree in pairs(trees) do
             trees[key] = Layout.mapTiles(tree, function(leaf) if leaf ~= id then return leaf end end)
@@ -901,6 +947,10 @@ local function moveWindowToDesktop(mode)
     local window = hs.window.focusedWindow()
     local screen = window and window:screen()
     if not window or not screen or not hs.spaces.moveWindowToSpace then return end
+    if fullScreen(window) then
+        hs.alert.show("Leave full screen first")
+        return
+    end
     local targetSpace, label
     if mode == "new" then
         if not hs.spaces.addSpaceToScreen then
@@ -1004,6 +1054,10 @@ local function moveWindowToNextDisplay()
     local window = hs.window.focusedWindow()
     local screen = window and window:screen()
     if not window or not screen or not hs.screen or not hs.screen.allScreens then return end
+    if fullScreen(window) then
+        hs.alert.show("Leave full screen first")
+        return
+    end
     local screens = hs.screen.allScreens()
     if #screens < 2 then
         hs.alert.show("Only one display connected")
