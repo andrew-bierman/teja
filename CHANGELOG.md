@@ -5,7 +5,7 @@ All notable changes to Teja are documented in this file.
 ## v0.4.1 - 2026-12-29
 
 ### Added
-- **`teja doctor` and `teja uninstall`:** An install health check with a [troubleshooting guide](docs/TROUBLESHOOTING.md), and a safe uninstaller for the loader line, CLI link and saved settings.
+- **`teja-doctor` and `teja-uninstall`:** An install health check with a [troubleshooting guide](docs/TROUBLESHOOTING.md), and a safe uninstaller for the loader line, CLI link and saved settings.
 - **Tinycast with Homebrew:** Documented where the installed script commands live (`$(brew --prefix teja)/libexec/integrations/tinycast`).
 
 ### Fixed
