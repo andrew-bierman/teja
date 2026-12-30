@@ -10,7 +10,8 @@ export HOME
 mkdir -p "$HOME/.hammerspoon" "$work/stubs"
 printf '#!/bin/sh\n[ "$1" = write ] && exit 0\nexit 1\n' > "$work/stubs/defaults"
 printf '#!/bin/sh\nexit 1\n' > "$work/stubs/pgrep"
-chmod +x "$work/stubs/defaults" "$work/stubs/pgrep"
+printf '#!/bin/sh\nexit 0\n' > "$work/stubs/codesign"
+chmod +x "$work/stubs/defaults" "$work/stubs/pgrep" "$work/stubs/codesign"
 PATH="$work/stubs:$PATH"
 
 # A source copy with a built app.

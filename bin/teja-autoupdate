@@ -111,6 +111,9 @@ install_app() {
     staged="$HOME/Applications/.teja-new.$$"
     rm -rf "$staged"
     cp -R "$source_app" "$staged"
+    # Releases without a Developer ID certificate are ad-hoc signed. Start from the same kind of signature,
+    # so that a locally built copy signed with a developer's own identity can still be updated.
+    codesign --force --sign - "$staged" 2>/dev/null || die "cannot sign the installed copy"
     rm -rf "$app"
     mv "$staged" "$app"
     printf 'Installed Teja %s in %s\n' "$(version_of "$managed")" "$app"
