@@ -8,6 +8,7 @@ usage() {
         '       teja space {1|2|3|4|5|new|prev|next}' \
         '       teja goto {1|2|3|4|5}' \
         '       teja {display-next|float|retile|pause|resume|toggle-pause|split|settings|cheatsheet|reload}' \
+        '       teja autoupdate {on|off|check|status}' \
         '       teja --version'
 }
 
@@ -23,6 +24,11 @@ resolve_root() {
     done
     cd -P "$(dirname "$target")/.." && pwd
 }
+
+if [ "${1-}" = autoupdate ]; then
+    shift
+    exec sh "$(resolve_root "$0")/bin/teja-autoupdate" "$@"
+fi
 
 case "${1-}:${2-}:$#" in
     focus:left:2|focus:right:2|focus:up:2|focus:down:2|swap:left:2|swap:right:2|swap:up:2|swap:down:2|snap:left:2|snap:right:2|snap:up:2|snap:down:2|snap:maximize:2|snap:center:2|space:1:2|space:2:2|space:3:2|space:4:2|space:5:2|space:new:2|space:prev:2|space:next:2)

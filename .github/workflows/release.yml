@@ -1,0 +1,87 @@
+name: release
+
+# Push an annotated vX.Y.Z tag that matches VERSION. Publishes the universal app as Teja-X.Y.Z.zip with the
+# signed Sparkle feed (appcast.xml) that installed copies update from. Needs SPARKLE_ED_PRIVATE_KEY.
+# The app is Developer ID signed when DEVELOPER_ID_P12_BASE64 and DEVELOPER_ID_P12_PASSWORD are set, and
+# notarized when MACOS_NOTARY_KEY_ID, MACOS_NOTARY_ISSUER and MACOS_NOTARY_KEY_P8_BASE64 are set too;
+# without them it is ad-hoc signed, which Sparkle accepts because the feed is EdDSA signed.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the tag
+        run: test "$GITHUB_REF_NAME" = "v$(tr -d '[:space:]' < VERSION)"
+
+      - name: Import the Developer ID certificate
+        env:
+          P12: ${{ secrets.DEVELOPER_ID_P12_BASE64 }}
+          P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
+        run: |
+          if [ -z "$P12" ]; then
+            echo "::warning::No Developer ID certificate: the app will be ad-hoc signed and not notarized."
+            echo "TEJA_SIGN_IDENTITY=-" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          keychain="$RUNNER_TEMP/release.keychain-db"
+          password="$(openssl rand -hex 24)"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          printf '%s' "$P12" | base64 -D > "$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" -k "$keychain" -P "$P12_PASSWORD" -T /usr/bin/codesign
+          rm -f "$RUNNER_TEMP/cert.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          identity="$(security find-identity -v -p codesigning "$keychain" | awk -F'"' '/Developer ID Application:/{print $2; exit}')"
+          test -n "$identity"
+          echo "TEJA_SIGN_IDENTITY=$identity" >> "$GITHUB_ENV"
+
+      - name: Build the universal app
+        run: |
+          TEJA_ARCHS="arm64 x86_64" sh build-settings.sh
+          codesign --verify --deep --strict ".build/Teja Settings.app"
+
+      - name: Notarize
+        env:
+          KEY_ID: ${{ secrets.MACOS_NOTARY_KEY_ID }}
+          ISSUER: ${{ secrets.MACOS_NOTARY_ISSUER }}
+          KEY_P8: ${{ secrets.MACOS_NOTARY_KEY_P8_BASE64 }}
+        run: |
+          if [ "$TEJA_SIGN_IDENTITY" = - ] || [ -z "$KEY_P8" ]; then
+            echo "::warning::Not notarizing."
+            exit 0
+          fi
+          printf '%s' "$KEY_P8" | base64 -D > "$RUNNER_TEMP/notary.p8"
+          ditto -c -k --keepParent ".build/Teja Settings.app" "$RUNNER_TEMP/notarize.zip"
+          xcrun notarytool submit "$RUNNER_TEMP/notarize.zip" --key "$RUNNER_TEMP/notary.p8" \
+            --key-id "$KEY_ID" --issuer "$ISSUER" --wait
+          rm -f "$RUNNER_TEMP/notary.p8"
+          xcrun stapler staple ".build/Teja Settings.app"
+
+      - name: Zip the app and write the signed appcast
+        env:
+          SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          mkdir dist
+          ditto -c -k --keepParent ".build/Teja Settings.app" "dist/Teja-$version.zip"
+          SPARKLE_BIN="$PWD/.build/sparkle-2.10.1/bin" scripts/make-appcast.sh "$version" "dist/Teja-$version.zip" dist/appcast.xml
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          awk -v v="$GITHUB_REF_NAME" '$1 == "##" { on = ($2 == v); next } on' CHANGELOG.md > dist/notes.md
+          gh release create "$GITHUB_REF_NAME" "dist/Teja-$version.zip" dist/appcast.xml \
+            --title "Teja $GITHUB_REF_NAME" --notes-file dist/notes.md --verify-tag

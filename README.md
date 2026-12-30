@@ -43,6 +43,21 @@ sh install.sh
 
 Grant Hammerspoon **Accessibility** permission in **System Settings → Privacy & Security → Accessibility**, then launch or reload Hammerspoon (`teja reload`).
 
+### Automatic updates
+
+After installing either way, run this once:
+
+```sh
+teja autoupdate on
+brew uninstall teja   # only for a Homebrew install
+```
+
+It copies Teja, Lua included, to `~/Applications/Teja Settings.app`, replaces the loader line in your Hammerspoon config (saving a backup), links `~/.local/bin/teja`, and checks GitHub releases a minute after Hammerspoon loads and every six hours. [Sparkle](https://sparkle-project.org) verifies each update's signature and replaces the app; Teja then reloads Hammerspoon, keeping your layouts.
+
+Homebrew and git copies never update themselves, and `brew upgrade` never touches the installed app. Put `~/.local/bin` on your `PATH` for the `teja` command. If you use the Tinycast scripts, import them again from `~/Applications/Teja Settings.app/Contents/Resources/teja/integrations/tinycast`.
+
+`teja autoupdate status`, `check` and `off` show, check and stop it.
+
 ## Using Teja
 
 - **Swap or split:** Drag a window into the center of another tile to swap, or drop near an edge of that tile to split it.
@@ -79,7 +94,7 @@ Switch between **Default (Arrows)**, **Omarchy** (including `⌥1`–`⌥5` Desk
 
 ## CLI & Tinycast
 
-Run `teja --help` (or `bin/teja --help`) for terminal actions (`focus`, `swap`, `snap`, `space`, `goto`, `display-next`, `float`, `retile`, `pause`, `resume`, `toggle-pause`, `split`, `settings`, `cheatsheet`, `reload`, `--version`).
+Run `teja --help` (or `bin/teja --help`) for terminal actions (`autoupdate`, `focus`, `swap`, `snap`, `space`, `goto`, `display-next`, `float`, `retile`, `pause`, `resume`, `toggle-pause`, `split`, `settings`, `cheatsheet`, `reload`, `--version`).
 
 For Tinycast, enable **Custom Commands**, then choose **Settings → Commands → Import Raycast Scripts** and select the script folder:
 
@@ -100,8 +115,12 @@ luajit rules.lua
 luajit session.lua
 luajit settings.lua
 luajit test.lua
+luajit update_test.lua
 luajit e2e.lua
+sh tests/autoupdate_test.sh
 ```
+
+To release, bump `VERSION`, add the `CHANGELOG.md` section, merge, then push an annotated `vX.Y.Z` tag; [release.yml](.github/workflows/release.yml) builds and publishes the app and appcast.
 
 Run `./e2e-live.sh` on a Mac with Hammerspoon Accessibility enabled to exercise live Terminal tiling and drag-to-swap via `cua-driver`.
 

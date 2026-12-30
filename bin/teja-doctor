@@ -175,7 +175,12 @@ info "Teja ${version:-unknown version} at $root, macOS $(sw_vers -productVersion
 load_root="$root"
 rebuild="cd \"$root\" && sh build-settings.sh"
 link_cli="mkdir -p ~/.local/bin && ln -sf \"$root/bin/teja\" ~/.local/bin/teja"
+settings_app="$root/.build/Teja Settings.app"
 case "$root" in
+    */*.app/Contents/Resources/teja)
+        settings_app="${root%/Contents/Resources/teja}"
+        rebuild="run 'teja autoupdate on' again from a Homebrew or git copy"
+        ;;
     */Cellar/teja/*)
         rebuild='brew reinstall teja'
         link_cli='brew link teja'
@@ -292,7 +297,6 @@ LOADERS
     fi
 fi
 
-settings_app="$root/.build/Teja Settings.app"
 helper="$settings_app/Contents/MacOS/TejaSettings"
 if [ ! -f "$helper" ] || [ ! -x "$helper" ]; then
     warn 'The Teja Settings app is missing or not executable, so Settings opens a plain menu instead' "$rebuild"

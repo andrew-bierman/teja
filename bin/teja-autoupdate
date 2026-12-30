@@ -1,0 +1,157 @@
+#!/bin/sh
+# Switch this Mac to the self-updating copy of Teja in ~/Applications, and control its updates.
+set -eu
+unset CDPATH
+
+domain=org.hammerspoon.Hammerspoon
+app="$HOME/Applications/Teja Settings.app"
+managed="$app/Contents/Resources/teja"
+
+usage() {
+    cat <<'USAGE'
+Usage: teja autoupdate {on|off|check|status}
+
+  on      Install Teja, Lua included, in ~/Applications, point your Hammerspoon
+          config at it, and let it update itself from GitHub releases.
+  off     Stop automatic checks (the installed copy stays).
+  check   Check for an update now.
+  status  Show the installed version and whether it updates itself.
+USAGE
+}
+
+die() { printf 'teja autoupdate: %s\n' "$*" >&2; exit 1; }
+
+resolve_root() {
+    target="$1"
+    while [ -L "$target" ]; do
+        dir="$(cd -P "$(dirname "$target")" && pwd)"
+        link="$(readlink "$target")"
+        case "$link" in
+            /*) target="$link" ;;
+            *) target="$dir/$link" ;;
+        esac
+    done
+    cd -P "$(dirname "$target")/.." && pwd
+}
+
+version_of() { tr -d '[:space:]' < "$1/VERSION"; }
+
+newer() {
+    [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -t. -k1,1n -k2,2n -k3,3n | tail -n1)" = "$1" ]
+}
+
+# Rewrite the Hammerspoon config so that exactly one line loads the installed copy. Only a dofile() that
+# is alone on its line is replaced; anything else is left for the user, so Teja is never loaded twice.
+point_config() {
+    config="$(defaults read "$domain" MJConfigFile 2>/dev/null || true)"
+    # shellcheck disable=SC2088 # Hammerspoon stores the tilde itself.
+    case "$config" in
+        '') config="$HOME/.hammerspoon/init.lua" ;;
+        '~/'*) config="$HOME/${config#??}" ;;
+    esac
+    line="dofile(\"$managed/init.lua\")"
+    mkdir -p "$(dirname "$config")"
+    if [ ! -f "$config" ]; then
+        printf '%s\n' "$line" > "$config"
+        printf 'Created %s\n' "$config"
+        return
+    fi
+    tmp="$config.teja-new.$$"
+    status=0
+    TEJA_LINE="$line" LC_ALL=C awk '
+        /^[ \t]*--/ { print; next }
+        /^[ \t]*dofile[ \t]*\(.*init\.lua["\047][ \t]*\)[ \t]*;?[ \t]*(--.*)?\r?$/ {
+            teja = tolower($0) ~ /teja/
+            if (!teja && match($0, /["\047]\/.*init\.lua["\047]/)) {
+                runtime = substr($0, RSTART + 1, RLENGTH - 10) "runtime.lua"
+                while ((getline code < runtime) > 0) if (code ~ /teja\./) teja = 1
+                close(runtime)
+            }
+            if (teja) {
+                if (!done) print ENVIRON["TEJA_LINE"]
+                done = 1
+                next
+            }
+        }
+        tolower($0) ~ /(dofile|loadfile|require).*teja/ { other = 1 }
+        { print }
+        END {
+            if (other) exit 3
+            if (!done) print ENVIRON["TEJA_LINE"]
+        }
+    ' "$config" > "$tmp" || status=$?
+    if [ "$status" -ne 0 ]; then
+        rm -f "$tmp"
+        [ "$status" -eq 3 ] || die "cannot rewrite $config"
+        die "$config loads Teja in a way that cannot be edited safely. Replace that code with: $line"
+    fi
+    if cmp -s "$tmp" "$config"; then
+        rm -f "$tmp"
+        return
+    fi
+    backup="$config.teja-backup-$(date +%Y%m%d%H%M%S)"
+    cp -p "$config" "$backup"
+    # Write through the path, so a config linked from a dotfiles repo stays linked.
+    cat "$tmp" > "$config"
+    rm -f "$tmp"
+    printf 'Pointed %s at %s (backup: %s)\n' "$config" "$managed" "$backup"
+}
+
+install_app() {
+    root="$(resolve_root "$0")"
+    [ "$root" != "$managed" ] || return 0
+    source_app="$root/.build/Teja Settings.app"
+    [ -d "$source_app/Contents/Frameworks/Sparkle.framework" ] ||
+        die "no built app at $source_app; run sh build-settings.sh (or brew reinstall teja)"
+    if [ -f "$managed/VERSION" ] && newer "$(version_of "$managed")" "$(version_of "$root")"; then
+        printf 'Keeping the newer %s already in %s\n' "$(version_of "$managed")" "$app"
+        return
+    fi
+    mkdir -p "$HOME/Applications"
+    staged="$HOME/Applications/.teja-new.$$"
+    rm -rf "$staged"
+    cp -R "$source_app" "$staged"
+    rm -rf "$app"
+    mv "$staged" "$app"
+    printf 'Installed Teja %s in %s\n' "$(version_of "$managed")" "$app"
+}
+
+reload() {
+    if pgrep -x Hammerspoon >/dev/null 2>&1; then
+        open -g 'hammerspoon://teja-action?action=reload' || printf 'Reload Hammerspoon from its menu.\n'
+    fi
+}
+
+case "${1-}:$#" in
+    on:1)
+        install_app
+        point_config
+        mkdir -p "$HOME/.local/bin"
+        ln -sfn "$managed/bin/teja" "$HOME/.local/bin/teja"
+        defaults write "$domain" teja.autoUpdate -bool true
+        reload
+        printf 'Automatic updates are on.\n'
+        case "$(resolve_root "$0")" in
+            */Cellar/teja/*) printf 'Homebrew no longer runs Teja. Remove its copy with: brew uninstall teja\n' ;;
+        esac
+        ;;
+    off:1)
+        defaults write "$domain" teja.autoUpdate -bool false
+        printf 'Automatic update checks are off.\n'
+        ;;
+    check:1)
+        [ -x "$app/Contents/MacOS/TejaSettings" ] || die 'not installed; run: teja autoupdate on'
+        open -n "$app" --args --check-updates
+        ;;
+    status:1)
+        if [ ! -f "$managed/VERSION" ]; then
+            printf 'No self-updating copy is installed (teja autoupdate on).\n'
+        elif [ "$(defaults read "$domain" teja.autoUpdate 2>/dev/null || echo 1)" = 0 ]; then
+            printf 'Teja %s in %s, automatic updates off.\n' "$(version_of "$managed")" "$app"
+        else
+            printf 'Teja %s in %s, automatic updates on.\n' "$(version_of "$managed")" "$app"
+        fi
+        ;;
+    help:1|--help:1|-h:1) usage ;;
+    *) usage >&2; exit 2 ;;
+esac

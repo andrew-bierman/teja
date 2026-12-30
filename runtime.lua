@@ -1252,7 +1252,8 @@ openSettings, settingsItems, openCheatsheet = dofile(folder .. "settings.lua")(a
     previous = {}
     if not paused then reflow() end
     if reloadNeeded and hs.reload then hs.timer.doAfter(0, hs.reload) end
-end, folder .. ".build/Teja Settings.app/Contents/MacOS/TejaSettings", settingsRules, updateRules, defaultPreferences)
+end, folder:match("^(.*%.app/Contents/)Resources/teja/$") and folder .. "../../MacOS/TejaSettings"
+    or folder .. ".build/Teja Settings.app/Contents/MacOS/TejaSettings", settingsRules, updateRules, defaultPreferences)
 applyAppearance()
 if hs.urlevent then
     local commandActions = {
@@ -1385,6 +1386,13 @@ if menu then
                 end,
             })
             table.insert(items, {title = "Float rules for " .. app:name(), menu = exclusions})
+        end
+        if tejaUpdates then
+            table.insert(more, {title = "Check for Updates…", fn = tejaUpdates.check})
+            table.insert(more, {title = "Install updates automatically", checked = tejaUpdates.automatic(),
+                fn = function() tejaUpdates.setAutomatic(not tejaUpdates.automatic()) end})
+        else
+            table.insert(more, {title = "Automatic updates: off (run teja autoupdate on)", disabled = true})
         end
         table.insert(items, {title = "More", menu = more})
         return items

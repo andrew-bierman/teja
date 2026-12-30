@@ -62,7 +62,6 @@ struct CheatsheetPayload: Codable {
     let shortcuts: [Shortcut]
 }
 
-@main
 struct TejaSettings: App {
     enum Mode {
         case settings(Settings)

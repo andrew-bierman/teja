@@ -4,7 +4,7 @@ set -eu
 unset CDPATH
 
 domain=org.hammerspoon.Hammerspoon
-setting_names='preferences shortcuts session appOverrides titleOverrides popupSizes'
+setting_names='preferences shortcuts session appOverrides titleOverrides popupSizes autoUpdate'
 tab="$(printf '\t')"
 
 dry_run=0
@@ -338,5 +338,6 @@ if [ "$attention" -eq 1 ]; then
 fi
 case "$root" in
     */Cellar/teja/*) say "Last step: brew uninstall teja" ;;
+    */*.app/Contents/Resources/teja) say "Last step: delete ${root%/Contents/Resources/teja}" ;;
     *) say "Last step: delete the folder $root" ;;
 esac
