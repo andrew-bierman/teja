@@ -12,4 +12,9 @@ TMPDIR="$PWD/.build/tmp" nice -n 10 xcrun swiftc -j 2 \
     -o "$app/Contents/MacOS/TejaSettings"
 identity="${TEJA_SIGN_IDENTITY:-$(security find-identity -v -p codesigning 2>/dev/null \
     | awk -F'"' '/Developer ID Application:|Apple Development:/{print $2; exit}')}"
-codesign --force --deep --sign "${identity:--}" "$app"
+if ! codesign --force --deep --sign "${identity:--}" "$app"; then
+    # A locked keychain (SSH, headless installs) cannot use the identity found above.
+    [ -n "$identity" ] && [ -z "${TEJA_SIGN_IDENTITY:-}" ] || exit 1
+    echo "Signing with '$identity' failed; signing ad-hoc instead." >&2
+    codesign --force --deep --sign - "$app"
+fi
