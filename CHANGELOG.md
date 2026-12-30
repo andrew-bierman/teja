@@ -2,6 +2,17 @@
 
 All notable changes to Teja are documented in this file.
 
+## v0.4.1 - 2026-12-29
+
+### Added
+- **`teja doctor` and `teja uninstall`:** An install health check with a [troubleshooting guide](docs/TROUBLESHOOTING.md), and a safe uninstaller for the loader line, CLI link and saved settings.
+- **Tinycast with Homebrew:** Documented where the installed script commands live (`$(brew --prefix teja)/libexec/integrations/tinycast`).
+
+### Fixed
+- **Homebrew install on macOS 27:** `Teja Settings.app` failed to compile with the Command Line Tools SDK, which lacks the plugin for the SwiftUI `@State` macro.
+- **Headless installs:** `build-settings.sh` signs ad-hoc when the signing identity it found cannot be used, such as with a locked keychain.
+- CI now compiles the app against the macOS 27 Command Line Tools and Xcode.
+
 ## v0.4.0 - 2026-12-19
 
 ### Added
