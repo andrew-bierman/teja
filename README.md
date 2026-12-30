@@ -81,7 +81,12 @@ Switch between **Default (Arrows)**, **Omarchy** (including `⌥1`–`⌥5` Desk
 
 Run `teja --help` (or `bin/teja --help`) for terminal actions (`focus`, `swap`, `snap`, `space`, `goto`, `display-next`, `float`, `retile`, `pause`, `resume`, `toggle-pause`, `split`, `settings`, `cheatsheet`, `reload`, `--version`).
 
-For Tinycast, enable **Custom Commands**, then choose **Settings → Commands → Import Raycast Scripts** and select [integrations/tinycast](integrations/tinycast). The pack adds searchable actions including **Pause Teja**, **Resume Teja**, **Teja Toggle Focused Window Floating**, and **Teja Retile This Desktop**.
+For Tinycast, enable **Custom Commands**, then choose **Settings → Commands → Import Raycast Scripts** and select the script folder:
+
+- **Homebrew:** `$(brew --prefix teja)/libexec/integrations/tinycast` (run `echo "$(brew --prefix teja)/libexec/integrations/tinycast"` to get the full path; in the folder picker press `⌘⇧G` and paste it). This `opt` path stays the same across upgrades.
+- **From source:** [integrations/tinycast](integrations/tinycast) in your checkout.
+
+The pack adds searchable actions including **Pause Teja**, **Resume Teja**, **Teja Toggle Focused Window Floating**, and **Teja Retile This Desktop**.
 
 ## Development
 
