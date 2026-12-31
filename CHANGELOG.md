@@ -2,6 +2,14 @@
 
 All notable changes to Teja are documented in this file.
 
+## v0.7.1 - 2026-12-30
+
+First published release with the Tinycast super menu (v0.7.0 was tagged but not released).
+
+### Fixed
+- Tinycast restarts only after a real change, and `teja tinycast off` now removes Teja's commands.
+- Safer Tinycast writes: back up before changing, stricter matching of old script imports, one sync at a time.
+
 ## v0.7.0 - 2026-12-30
 
 ### Added
