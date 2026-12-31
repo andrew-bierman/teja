@@ -1349,7 +1349,61 @@ end
 
 local settingsItems
 local tileAllApps = preferences.tileAllApps
-openSettings, settingsItems, openCheatsheet = dofile(folder .. "settings.lua")(actions, preferences, function()
+local Tinycast = dofile(folder .. "tinycast.lua")
+local tinycastExtras = {
+    {id = "pause_on", label = "Pause tiling on this Desktop"},
+    {id = "resume", label = "Resume tiling on this Desktop"},
+    {id = "pause_all", label = "Pause tiling on all Desktops"},
+    {id = "resume_all", label = "Resume tiling on all Desktops"},
+    {id = "toggle_pause_all", label = "Toggle tiling pause on all Desktops"},
+    {id = "reload", label = "Reload Hammerspoon"},
+    {id = "preset_default", label = "Apply Default (Arrows) preset"},
+    {id = "preset_omarchy", label = "Apply Omarchy preset"},
+    {id = "preset_hyprland", label = "Apply Hyprland (h/j/k/l) preset"},
+    {id = "tinycast_on", label = "Enable Tinycast commands"},
+    {id = "tinycast_off", label = "Disable Tinycast commands"},
+    {id = "tinycast_sync", label = "Sync Tinycast commands"},
+}
+local tinycastApplyPreset
+local function tinycastSync(enable, empty)
+    if not hs.task or not hs.fs then return end
+    local home = os.getenv("HOME") or ""
+    local dir = home .. "/Library/Application Support/Teja"
+    os.execute("mkdir -p '" .. dir:gsub("'", "'\\''") .. "'")
+    local desired = empty and {} or Tinycast.desiredCommands(actions, hs.settings.get("teja.shortcuts") or {}, tinycastExtras)
+    local desiredPath = dir .. "/tinycast-desired.json"
+    local fh = io.open(desiredPath, "w")
+    if not fh then return end
+    fh:write(hs.json.encode(desired) .. "\n")
+    fh:close()
+    local domain = os.getenv("TEJA_TINYCAST_DOMAIN") or "com.abueammar.tinycast"
+    local wasRunning = hs.application and hs.application.applicationForBundleID and hs.application.applicationForBundleID("com.abueammar.tinycast") ~= nil
+    local task = hs.task.new("/usr/bin/osascript", function(_, output)
+        if wasRunning and output and output:find("changed", 1, true) then
+            local app = hs.application.applicationForBundleID("com.abueammar.tinycast")
+            if app then app:kill() end
+            hs.timer.doAfter(0.3, function() hs.execute("/usr/bin/open -g -b com.abueammar.tinycast") end)
+        end
+    end, {"-l", "JavaScript", folder .. "integrations/tinycast/sync.js", desiredPath, domain, dir, enable and "1" or "0"})
+    if task then task:start() end
+end
+local function tinycastEnabled() return hs.settings.get("teja.tinycast") == true end
+local function tinycastOn()
+    if hs.fs and not hs.fs.attributes("/Applications/Tinycast.app") and not hs.fs.attributes("/System/Applications/Tinycast.app") then
+        hs.alert.show("Tinycast is not installed")
+        return
+    end
+    hs.settings.set("teja.tinycast", true)
+    tinycastSync(true)
+end
+local function tinycastOff()
+    hs.settings.set("teja.tinycast", false)
+    tinycastSync(false, true)
+end
+local function tinycastResync()
+    if tinycastEnabled() then tinycastSync(true) end
+end
+openSettings, settingsItems, openCheatsheet, tinycastApplyPreset = dofile(folder .. "settings.lua")(actions, preferences, function()
     local reloadNeeded = tileAllApps ~= preferences.tileAllApps
     tileAllApps = preferences.tileAllApps
     if stacked ~= preferences.stacked then trees = {} end
@@ -1364,7 +1418,8 @@ openSettings, settingsItems, openCheatsheet = dofile(folder .. "settings.lua")(a
     if not paused then reflow() end
     if reloadNeeded and hs.reload then hs.timer.doAfter(0, hs.reload) end
 end, folder:match("^(.*%.app/Contents/)Resources/teja/$") and folder .. "../../MacOS/TejaSettings"
-    or folder .. ".build/Teja Settings.app/Contents/MacOS/TejaSettings", settingsRules, updateRules, defaultPreferences)
+    or folder .. ".build/Teja Settings.app/Contents/MacOS/TejaSettings", settingsRules, updateRules, defaultPreferences, tinycastResync)
+if tinycastEnabled() then tinycastSync(true) end
 applyAppearance()
 if hs.urlevent then
     local commandActions = {
@@ -1374,6 +1429,12 @@ if hs.urlevent then
         resume_all = function() setPaused(false) end,
         toggle_pause_all = function() setPaused(not paused) end,
         reload = function() if hs.reload then hs.timer.doAfter(0, hs.reload) end end,
+        preset_default = function() if tinycastApplyPreset then tinycastApplyPreset("default") end end,
+        preset_omarchy = function() if tinycastApplyPreset then tinycastApplyPreset("omarchy") end end,
+        preset_hyprland = function() if tinycastApplyPreset then tinycastApplyPreset("hyprland") end end,
+        tinycast_on = tinycastOn,
+        tinycast_off = tinycastOff,
+        tinycast_sync = function() tinycastResync() end,
     }
     for _, action in ipairs(actions) do commandActions[action[1]] = action[4] end
     hs.urlevent.bind("teja-settings", openSettings)

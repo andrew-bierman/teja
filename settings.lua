@@ -21,6 +21,49 @@ local function parseBinding(value)
     return mods, key, table.concat(mods, "+") .. "+" .. key
 end
 
+-- Shortcut presets, duplicated from TejaSettings.swift (tests/cli_alignment.lua
+-- asserts they stay identical). Applied through bindAll, the same validated path.
+local defaultPreset = {
+    focus_left = "alt+left", focus_down = "alt+down", focus_up = "alt+up", focus_right = "alt+right",
+    swap_left = "alt+shift+left", swap_down = "alt+shift+down", swap_up = "alt+shift+up", swap_right = "alt+shift+right",
+    snap_left = "ctrl+alt+left", snap_down = "ctrl+alt+down", snap_up = "ctrl+alt+up", snap_right = "ctrl+alt+right",
+    snap_maximize = "ctrl+alt+return", snap_center = "ctrl+alt+c",
+    display_next = "ctrl+alt+shift+m", float = "ctrl+alt+shift+f", split = "ctrl+alt+shift+d",
+    retile = "ctrl+alt+shift+r", pause = "ctrl+alt+shift+p", settings = "ctrl+alt+shift+o",
+    swap = "ctrl+alt+shift+s", space_new = "ctrl+alt+shift+n",
+    space_prev = "ctrl+alt+cmd+left", space_next = "ctrl+alt+cmd+right",
+    cheatsheet = "ctrl+alt+shift+k",
+    goto_space_1 = "", goto_space_2 = "", goto_space_3 = "", goto_space_4 = "", goto_space_5 = "",
+    space_1 = "alt+shift+1", space_2 = "alt+shift+2", space_3 = "alt+shift+3", space_4 = "alt+shift+4", space_5 = "alt+shift+5",
+}
+local omarchyPreset = {
+    focus_left = "alt+left", focus_down = "alt+down", focus_up = "alt+up", focus_right = "alt+right",
+    swap_left = "alt+shift+left", swap_down = "alt+shift+down", swap_up = "alt+shift+up", swap_right = "alt+shift+right",
+    snap_left = "ctrl+alt+left", snap_down = "ctrl+alt+down", snap_up = "ctrl+alt+up", snap_right = "ctrl+alt+right",
+    snap_maximize = "alt+f", snap_center = "ctrl+alt+c",
+    display_next = "alt+shift+m", float = "alt+t", split = "alt+j",
+    retile = "ctrl+alt+shift+r", pause = "ctrl+alt+shift+p", settings = "ctrl+alt+shift+o",
+    swap = "ctrl+alt+shift+s", space_new = "alt+shift+n",
+    space_prev = "ctrl+alt+cmd+left", space_next = "ctrl+alt+cmd+right",
+    cheatsheet = "alt+k",
+    goto_space_1 = "alt+1", goto_space_2 = "alt+2", goto_space_3 = "alt+3", goto_space_4 = "alt+4", goto_space_5 = "alt+5",
+    space_1 = "alt+shift+1", space_2 = "alt+shift+2", space_3 = "alt+shift+3", space_4 = "alt+shift+4", space_5 = "alt+shift+5",
+}
+local hyprlandPreset = {
+    focus_left = "alt+h", focus_down = "alt+j", focus_up = "alt+k", focus_right = "alt+l",
+    swap_left = "alt+shift+h", swap_down = "alt+shift+j", swap_up = "alt+shift+k", swap_right = "alt+shift+l",
+    snap_left = "ctrl+alt+left", snap_down = "ctrl+alt+down", snap_up = "ctrl+alt+up", snap_right = "ctrl+alt+right",
+    snap_maximize = "alt+f", snap_center = "ctrl+alt+c",
+    display_next = "alt+shift+m", float = "alt+v", split = "alt+s",
+    retile = "ctrl+alt+shift+r", pause = "ctrl+alt+shift+p", settings = "ctrl+alt+shift+o",
+    swap = "ctrl+alt+shift+s", space_new = "alt+shift+n",
+    space_prev = "ctrl+alt+cmd+h", space_next = "ctrl+alt+cmd+l",
+    cheatsheet = "ctrl+alt+shift+k",
+    goto_space_1 = "alt+1", goto_space_2 = "alt+2", goto_space_3 = "alt+3", goto_space_4 = "alt+4", goto_space_5 = "alt+5",
+    space_1 = "alt+shift+1", space_2 = "alt+shift+2", space_3 = "alt+shift+3", space_4 = "alt+shift+4", space_5 = "alt+shift+5",
+}
+local presets = {default = defaultPreset, omarchy = omarchyPreset, hyprland = hyprlandPreset}
+
 if not hs then
     local mods, key, chord = parseBinding("Shift + Ctrl + alt + Left")
     assert(#mods == 3 and key == "left" and chord == "ctrl+alt+shift+left")
@@ -31,8 +74,9 @@ if not hs then
     return
 end
 
-return function(actions, preferences, applyAppearance, helper, settingsRules, updateRules, defaultPreferences)
+return function(actions, preferences, applyAppearance, helper, settingsRules, updateRules, defaultPreferences, onShortcutsChanged)
     local bindings = hs.settings.get("teja.shortcuts") or {}
+    local function notifyShortcutsChanged() if onShortcutsChanged then onShortcutsChanged() end end
     local active = {}
     local popup
 
@@ -81,6 +125,7 @@ return function(actions, preferences, applyAppearance, helper, settingsRules, up
         else
             bindings, migratedOK = migrated, true
             hs.settings.set("teja.shortcuts", bindings)
+            notifyShortcutsChanged()
         end
     end
     if not migratedOK and bindAll(bindings) then
@@ -130,6 +175,7 @@ return function(actions, preferences, applyAppearance, helper, settingsRules, up
                     if err then hs.alert.show(err); return end
                     bindings = updated
                     hs.settings.set("teja.shortcuts", bindings)
+                    notifyShortcutsChanged()
                 end,
             })
         end
@@ -189,6 +235,7 @@ return function(actions, preferences, applyAppearance, helper, settingsRules, up
                 bindings = {}
                 hs.settings.set("teja.shortcuts", bindings)
                 bindAll(bindings)
+                notifyShortcutsChanged()
                 local _, _, _, _, defaultRules = settingsRules()
                 updateRules(defaultRules or {}, defaultRules or {}, true)
                 applyAppearance()
@@ -298,6 +345,7 @@ return function(actions, preferences, applyAppearance, helper, settingsRules, up
                     if err then hs.alert.show(err); return end
                     bindings = updated
                     hs.settings.set("teja.shortcuts", bindings)
+                    notifyShortcutsChanged()
                 end
                 if reset and defaultPreferences then
                     for key, value in pairs(defaultPreferences) do preferences[key] = value end
@@ -322,5 +370,18 @@ return function(actions, preferences, applyAppearance, helper, settingsRules, up
         popup:popupMenu(hs.mouse.absolutePosition())
     end
 
-    return openSettings, menuItems, openCheatsheet
+    local function applyPreset(name)
+        local preset = presets[name]
+        if not preset then hs.alert.show("Unknown Teja preset: " .. tostring(name)); return end
+        local updated = {}
+        for key, value in pairs(bindings) do updated[key] = value end
+        for id, chord in pairs(preset) do updated[id] = chord end
+        local err = bindAll(updated, true)
+        if err then hs.alert.show(err); return end
+        bindings = updated
+        hs.settings.set("teja.shortcuts", bindings)
+        notifyShortcutsChanged()
+    end
+
+    return openSettings, menuItems, openCheatsheet, applyPreset
 end

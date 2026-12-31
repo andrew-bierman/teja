@@ -2,15 +2,177 @@
 
 usage() {
     printf '%s\n' \
-        'Usage: teja focus {left|right|up|down}' \
-        '       teja swap [left|right|up|down]' \
-        '       teja snap {left|right|up|down|maximize|center}' \
-        '       teja space {1|2|3|4|5|new|prev|next}' \
-        '       teja goto {1|2|3|4|5}' \
-        '       teja {pause|resume|toggle-pause} [all]    (this Desktop, or all Desktops)' \
-        '       teja {display-next|float|retile|split|settings|cheatsheet|reload}' \
-        '       teja autoupdate {on|off|check|status}' \
-        '       teja --version'
+        'Usage: teja <command> [args]' \
+        '' \
+        'Commands:' \
+        '  focus {left|right|up|down}                     Focus neighboring window' \
+        '  swap [left|right|up|down]                      Swap focused tile (or in direction)' \
+        '  snap {left|right|up|down|maximize|center}      Snap, maximize, or center focused window' \
+        '  space {1|2|3|4|5|new|prev|next}                Send focused window to a Desktop' \
+        '  goto {1|2|3|4|5}                               Switch to Desktop 1-5' \
+        '  display-next                                   Move focused window to next display' \
+        '  float                                          Toggle floating for focused window' \
+        '  retile                                         Retile this Desktop' \
+        '  pause [all]                                    Pause tiling (this Desktop, or all Desktops)' \
+        '  resume [all]                                  Resume tiling (this Desktop, or all Desktops)' \
+        '  toggle-pause [all]                            Toggle tiling pause state (this Desktop, or all Desktops)' \
+        '  split                                          Toggle default split direction' \
+        '  settings                                       Open Teja Settings' \
+        '  cheatsheet                                     Show shortcuts cheatsheet HUD' \
+        '  reload                                         Reload Hammerspoon config' \
+        '  autoupdate {on|off|check|status}               Manage automatic updates' \
+        '  tinycast {on|off|sync}                        Manage Tinycast custom commands' \
+        '  help, --help, -h                               Show this help message' \
+        '  version, --version, -v                         Show Teja version'
+}
+
+command_usage() {
+    case "$1" in
+        focus)        printf '%s\n' 'Usage: teja focus {left|right|up|down}' ;;
+        swap)         printf '%s\n' 'Usage: teja swap [left|right|up|down]' ;;
+        snap)         printf '%s\n' 'Usage: teja snap {left|right|up|down|maximize|center}' ;;
+        space)        printf '%s\n' 'Usage: teja space {1|2|3|4|5|new|prev|next}' ;;
+        goto)         printf '%s\n' 'Usage: teja goto {1|2|3|4|5}' ;;
+        display-next) printf '%s\n' 'Usage: teja display-next' ;;
+        float)        printf '%s\n' 'Usage: teja float' ;;
+        retile)       printf '%s\n' 'Usage: teja retile' ;;
+        pause)        printf '%s\n' 'Usage: teja pause [all]' ;;
+        resume)       printf '%s\n' 'Usage: teja resume [all]' ;;
+        toggle-pause) printf '%s\n' 'Usage: teja toggle-pause [all]' ;;
+        split)        printf '%s\n' 'Usage: teja split' ;;
+        settings)     printf '%s\n' 'Usage: teja settings' ;;
+        cheatsheet)   printf '%s\n' 'Usage: teja cheatsheet' ;;
+        reload)       printf '%s\n' 'Usage: teja reload' ;;
+        autoupdate)   printf '%s\n' 'Usage: teja autoupdate {on|off|check|status}' ;;
+        tinycast)     printf '%s\n' 'Usage: teja tinycast {on|off|sync}' ;;
+        help|--help|-h)       printf '%s\n' 'Usage: teja help [command]' ;;
+        version|--version|-v) printf '%s\n' 'Usage: teja --version' ;;
+        *) return 1 ;;
+    esac
+}
+
+suggest_closest() {
+    /usr/bin/awk '
+        function min3(a, b, c,    m) { m = a < b ? a : b; return m < c ? m : c }
+        function dist(s, t,    m, n, i, j, cost, d, tr) {
+            m = length(s); n = length(t)
+            for (i = 0; i <= m; i++) d[i, 0] = i
+            for (j = 0; j <= n; j++) d[0, j] = j
+            for (i = 1; i <= m; i++) {
+                for (j = 1; j <= n; j++) {
+                    cost = (substr(s, i, 1) == substr(t, j, 1)) ? 0 : 1
+                    d[i, j] = min3(d[i-1, j] + 1, d[i, j-1] + 1, d[i-1, j-1] + cost)
+                    if (i > 1 && j > 1 && substr(s, i, 1) == substr(t, j-1, 1) && substr(s, i-1, 1) == substr(t, j, 1)) {
+                        tr = d[i-2, j-2] + cost
+                        if (tr < d[i, j]) d[i, j] = tr
+                    }
+                }
+            }
+            return d[m, n]
+        }
+        BEGIN {
+            input = tolower(ARGV[1])
+            inlen = length(input)
+            if (inlen < 3) exit 0
+            best = ""; best_score = 999
+            for (k = 2; k < ARGC; k++) {
+                cand = ARGV[k]
+                lc = tolower(cand)
+                clen = length(lc)
+                if (clen < 2) continue
+                if (index(lc, input) == 1) {
+                    score = 0.5
+                } else {
+                    score = dist(input, lc)
+                }
+                maxd = (inlen <= 4 || clen <= 4) ? 1 : (inlen <= 6 ? 2 : 3)
+                if (score <= maxd && score < best_score) {
+                    best_score = score
+                    best = cand
+                }
+            }
+            if (best != "") print best
+            exit 0
+        }
+    ' "$@"
+}
+
+suggest_command() {
+    case "$1" in
+        max|maximize|full|fullscreen) printf '%s\n' 'snap maximize' ;;
+        center|centre)                printf '%s\n' 'snap center' ;;
+        unpause|start)                printf '%s\n' 'resume' ;;
+        stop)                         printf '%s\n' 'pause' ;;
+        desktop|workspace|move)       printf '%s\n' 'space' ;;
+        switch)                       printf '%s\n' 'goto' ;;
+        display|monitor|screen|next-display|next-screen) printf '%s\n' 'display-next' ;;
+        cheat|shortcuts|keys|hud)     printf '%s\n' 'cheatsheet' ;;
+        prefs|preferences|config|configure) printf '%s\n' 'settings' ;;
+        tile|unfloat|floating)        printf '%s\n' 'float' ;;
+        refresh|rebalance|rearrange)  printf '%s\n' 'retile' ;;
+        restart)                      printf '%s\n' 'reload' ;;
+        direction|orientation)        printf '%s\n' 'split' ;;
+        -V)                           printf '%s\n' '--version' ;;
+        *)
+            suggest_closest "$1" \
+                focus swap snap space goto display-next float retile pause resume \
+                toggle-pause split settings cheatsheet reload autoupdate tinycast help --help version --version
+            ;;
+    esac
+}
+
+suggest_arg() {
+    cmd="$1"
+    bad="$2"
+    shift 2
+    case "$cmd:$bad" in
+        snap:max|snap:full|snap:fullscreen) printf '%s\n' 'maximize' ;;
+        snap:centre|snap:mid|snap:middle)   printf '%s\n' 'center' ;;
+        snap:top|focus:top|swap:top)        printf '%s\n' 'up' ;;
+        snap:bottom|snap:bot|focus:bottom|focus:bot|swap:bottom|swap:bot) printf '%s\n' 'down' ;;
+        space:previous|space:back)          printf '%s\n' 'prev' ;;
+        space:forward|space:fwd)            printf '%s\n' 'next' ;;
+        space:add|space:create)             printf '%s\n' 'new' ;;
+        *) suggest_closest "$bad" "$@" ;;
+    esac
+}
+
+fail_unknown_command() {
+    printf "teja: unknown command '%s'\n" "$1" >&2
+    hint="$(suggest_command "$1")"
+    if [ -n "$hint" ]; then
+        printf "Did you mean '%s'?\n" "$hint" >&2
+    fi
+    printf "Run 'teja --help' for usage.\n" >&2
+    exit 2
+}
+
+fail_missing_arg() {
+    printf "teja: missing argument for '%s'\n" "$1" >&2
+    printf 'Expected one of: %s\n' "$2" >&2
+    printf "Run 'teja --help' for usage.\n" >&2
+    exit 2
+}
+
+fail_extra_arg() {
+    printf "teja: unexpected argument '%s' for '%s'\n" "$2" "$1" >&2
+    printf "Run 'teja --help' for usage.\n" >&2
+    exit 2
+}
+
+fail_unknown_arg() {
+    cmd="$1"
+    bad="$2"
+    expected="$3"
+    shift 3
+    printf "teja: unknown %s target '%s'\n" "$cmd" "$bad" >&2
+    hint="$(suggest_arg "$cmd" "$bad" "$@")"
+    if [ -n "$hint" ]; then
+        printf "Did you mean '%s'?\n" "$hint" >&2
+    fi
+    printf 'Expected one of: %s\n' "$expected" >&2
+    printf "Run 'teja --help' for usage.\n" >&2
+    exit 2
 }
 
 resolve_root() {
@@ -26,53 +188,152 @@ resolve_root() {
     cd -P "$(dirname "$target")/.." && pwd
 }
 
-if [ "${1-}" = autoupdate ]; then
+if [ $# -eq 0 ]; then
+    usage
+    exit 0
+fi
+
+cmd="$1"
+
+if [ "$cmd" = autoupdate ]; then
     shift
     exec sh "$(resolve_root "$0")/bin/teja-autoupdate" "$@"
 fi
 
-case "${1-}:${2-}:$#" in
-    focus:left:2|focus:right:2|focus:up:2|focus:down:2|swap:left:2|swap:right:2|swap:up:2|swap:down:2|snap:left:2|snap:right:2|snap:up:2|snap:down:2|snap:maximize:2|snap:center:2|space:1:2|space:2:2|space:3:2|space:4:2|space:5:2|space:new:2|space:prev:2|space:next:2)
-        action="${1}_${2}"
+case "$cmd" in
+    help|--help|-h)
+        if [ $# -eq 1 ]; then
+            usage
+            exit 0
+        elif [ $# -eq 2 ] && [ "$cmd" = "help" ]; then
+            if command_usage "$2"; then
+                exit 0
+            fi
+            fail_unknown_command "$2"
+        elif [ $# -gt 2 ] && [ "$cmd" = "help" ]; then
+            fail_extra_arg "$cmd" "$3"
+        else
+            fail_extra_arg "$cmd" "$2"
+        fi
         ;;
-    goto:1:2|goto:2:2|goto:3:2|goto:4:2|goto:5:2)
-        action="goto_space_${2}"
-        ;;
-    display-next::1)
-        action=display_next
-        ;;
-    swap::1|float::1|retile::1|split::1|settings::1|cheatsheet::1|resume::1|reload::1)
-        action="$1"
-        ;;
-    pause::1)
-        action=pause_on
-        ;;
-    toggle-pause::1)
-        action=pause
-        ;;
-    pause:all:2)
-        action=pause_all
-        ;;
-    resume:all:2)
-        action=resume_all
-        ;;
-    toggle-pause:all:2)
-        action=toggle_pause_all
-        ;;
-    help::1|--help::1|-h::1|::0)
-        usage
-        exit 0
-        ;;
-    version::1|--version::1|-v::1)
+    version|--version|-v)
+        if [ $# -ne 1 ]; then
+            fail_extra_arg "$cmd" "$2"
+        fi
         root="$(resolve_root "$0")"
+        if [ ! -r "$root/VERSION" ]; then
+            printf 'teja: VERSION file not found in %s\n' "$root" >&2
+            exit 1
+        fi
         version="$(tr -d '[:space:]' < "$root/VERSION")"
         printf 'teja %s\n' "$version"
         exit 0
         ;;
+esac
+
+if [ $# -eq 2 ] && { [ "$2" = "--help" ] || [ "$2" = "-h" ]; }; then
+    if command_usage "$cmd"; then
+        exit 0
+    fi
+    fail_unknown_command "$cmd"
+fi
+
+case "$cmd" in
+    focus)
+        [ $# -lt 2 ] && fail_missing_arg focus 'left, right, up, down'
+        [ $# -gt 2 ] && fail_extra_arg focus "$3"
+        case "$2" in
+            left|right|up|down) action="focus_${2}" ;;
+            *) fail_unknown_arg focus "$2" 'left, right, up, down' left right up down ;;
+        esac
+        ;;
+    swap)
+        [ $# -gt 2 ] && fail_extra_arg swap "$3"
+        if [ $# -eq 1 ]; then
+            action=swap
+        else
+            case "$2" in
+                left|right|up|down) action="swap_${2}" ;;
+                *) fail_unknown_arg swap "$2" 'left, right, up, down' left right up down ;;
+            esac
+        fi
+        ;;
+    snap)
+        [ $# -lt 2 ] && fail_missing_arg snap 'left, right, up, down, maximize, center'
+        [ $# -gt 2 ] && fail_extra_arg snap "$3"
+        case "$2" in
+            left|right|up|down|maximize|center) action="snap_${2}" ;;
+            *) fail_unknown_arg snap "$2" 'left, right, up, down, maximize, center' left right up down maximize center ;;
+        esac
+        ;;
+    space)
+        [ $# -lt 2 ] && fail_missing_arg space '1, 2, 3, 4, 5, new, prev, next'
+        [ $# -gt 2 ] && fail_extra_arg space "$3"
+        case "$2" in
+            1|2|3|4|5|new|prev|next) action="space_${2}" ;;
+            *) fail_unknown_arg space "$2" '1, 2, 3, 4, 5, new, prev, next' 1 2 3 4 5 new prev next ;;
+        esac
+        ;;
+    goto)
+        [ $# -lt 2 ] && fail_missing_arg goto '1, 2, 3, 4, 5'
+        [ $# -gt 2 ] && fail_extra_arg goto "$3"
+        case "$2" in
+            1|2|3|4|5) action="goto_space_${2}" ;;
+            *) fail_unknown_arg goto "$2" '1, 2, 3, 4, 5' 1 2 3 4 5 ;;
+        esac
+        ;;
+    display-next)
+        [ $# -gt 1 ] && fail_extra_arg "$cmd" "$2"
+        action=display_next
+        ;;
+    float|retile|split|settings|cheatsheet|reload)
+        [ $# -gt 1 ] && fail_extra_arg "$cmd" "$2"
+        action="$cmd"
+        ;;
+    pause)
+        [ $# -gt 2 ] && fail_extra_arg "$cmd" "$3"
+        if [ $# -eq 2 ]; then
+            case "$2" in
+                all) action=pause_all ;;
+                *) fail_unknown_arg pause "$2" 'all' all ;;
+            esac
+        else
+            action=pause_on
+        fi
+        ;;
+    resume)
+        [ $# -gt 2 ] && fail_extra_arg "$cmd" "$3"
+        if [ $# -eq 2 ]; then
+            case "$2" in
+                all) action=resume_all ;;
+                *) fail_unknown_arg resume "$2" 'all' all ;;
+            esac
+        else
+            action=resume
+        fi
+        ;;
+    toggle-pause)
+        [ $# -gt 2 ] && fail_extra_arg "$cmd" "$3"
+        if [ $# -eq 2 ]; then
+            case "$2" in
+                all) action=toggle_pause_all ;;
+                *) fail_unknown_arg toggle-pause "$2" 'all' all ;;
+            esac
+        else
+            action=pause
+        fi
+        ;;
+    tinycast)
+        [ $# -lt 2 ] && fail_missing_arg tinycast 'on, off, sync'
+        [ $# -gt 2 ] && fail_extra_arg tinycast "$3"
+        case "$2" in
+            on|off|sync) action="tinycast_$2" ;;
+            *) fail_unknown_arg tinycast "$2" 'on, off, sync' on off sync ;;
+        esac
+        ;;
     *)
-        usage >&2
-        exit 2
+        fail_unknown_command "$cmd"
         ;;
 esac
 
-exec /usr/bin/open -g "hammerspoon://teja-action?action=$action"
+exec "${TEJA_OPEN_CMD:-/usr/bin/open}" -g "hammerspoon://teja-action?action=$action"

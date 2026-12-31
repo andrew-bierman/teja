@@ -52,6 +52,8 @@ jobs:
           luajit settings.lua
           luajit test.lua
           luajit update_test.lua
+          luajit tinycast.lua
+          luajit tests/cli_alignment.lua
           sh tests/autoupdate_test.sh
 
       - name: Run E2E suite
