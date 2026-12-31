@@ -70,7 +70,7 @@ begin() {
     ln -s "$root/bin/teja" "$cli"
     : > "$STATE/log"
     for prefix in teja tiles; do
-        for name in preferences shortcuts session appOverrides titleOverrides popupSizes; do
+        for name in preferences shortcuts session appOverrides titleOverrides popupSizes pausedDesktops; do
             printf '%s.%s\n' "$prefix" "$name"
         done
     done > "$STATE/keys"

@@ -1,5 +1,6 @@
 -- End-to-end verification suite: Lua runtime + real TejaSettings binary + bin/teja CLI.
 local events, hotkeys, windows, urlEvents = {}, {}, {}, {}
+local menuTitle
 local pending, menu, tap, pointer, held, focused
 local stored = {}
 local clock = 1000000000
@@ -97,7 +98,7 @@ hs = {
         new = function(_, fn) tap = fn return {start = function(self) return self end, stop = function() end} end,
     },
     menubar = {new = function()
-        return {setIcon = function() end, setTooltip = function() end, setMenu = function(_, fn) menu = fn end}
+        return {setIcon = function() end, setTitle = function(_, text) menuTitle = text end, setTooltip = function() end, setMenu = function(_, fn) menu = fn end}
     end},
     webview = {usercontent = {new = function() return {setCallback = function(self) return self end} end}},
     alert = {show = function() end},

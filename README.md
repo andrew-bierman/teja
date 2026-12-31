@@ -63,6 +63,7 @@ Homebrew and git copies never update themselves, and `brew upgrade` never touche
 - **Swap or split:** Drag a window into the center of another tile to swap, or drop near an edge of that tile to split it.
 - **Resize:** Drag a shared boundary to resize both tiles when **Resize adjacent tiles** is enabled.
 - **Native snaps & external placement:** Snap a window to a screen edge or corner with macOS, or place it with Tinycast, Rectangle, or the Window menu. Teja keeps that window where you put it and tiles the rest around it when **Retile around macOS snaps** is enabled.
+- **Pause a Desktop:** Press `⌃⌥⇧P` or choose **Teja → Pause tiling on this Desktop**. Its windows stay put and move freely, the menu bar shows **Paused**, and other Desktops and displays keep tiling. Resuming tiles the Desktop again; windows you floated stay floated. The choice survives reloads and restarts. **Teja → More → Pause all Desktops** (`teja pause all`) stops everything. If **Displays have separate Spaces** is off in macOS, a Desktop spans every display and so does its pause.
 - **Float exceptions:** Use **Float or tile focused window** for a single window, or **Retile this Desktop** to reclaim manually positioned windows. The menu shows why the focused window is floating.
 - **Title & app rules:** Under **Teja → Float rules for \<App\>**, click **Always float “\<title\>”** to exclude the focused window's title in one click, or **Add title phrase…** (pre-filled with the current title) to match a substring. The same 1-click **Float windows with this title** button, **Tile all apps** / **Only chosen apps** mode switcher, **+ Ignore App…** / **Add App…** pickers, and popup size limits live in **Settings → Float Rules**. Turning on a new app or switching default modes reloads Hammerspoon so it updates watched apps.
 - **Minimum window sizes:** If an app cannot shrink to fit its tile, Teja can try a larger slot, replan the grid, or float the window if it still cannot fit.
@@ -86,7 +87,7 @@ All shortcuts can be remapped or cleared in **Teja → Settings… → Shortcuts
 | Open Settings | `⌃⌥⇧O` |
 | Float or tile focused window | `⌃⌥⇧F` |
 | Retile this Desktop | `⌃⌥⇧R` |
-| Pause or resume tiling | `⌃⌥⇧P` |
+| Pause or resume this Desktop | `⌃⌥⇧P` |
 | Swap focused tile | `⌃⌥⇧S` |
 | Toggle default split direction | `⌃⌥⇧D` |
 
@@ -101,7 +102,7 @@ For Tinycast, enable **Custom Commands**, then choose **Settings → Commands �
 - **Homebrew:** `$(brew --prefix teja)/libexec/integrations/tinycast` (run `echo "$(brew --prefix teja)/libexec/integrations/tinycast"` to get the full path; in the folder picker press `⌘⇧G` and paste it). This `opt` path stays the same across upgrades.
 - **From source:** [integrations/tinycast](integrations/tinycast) in your checkout.
 
-The pack adds searchable actions including **Pause Teja**, **Resume Teja**, **Teja Toggle Focused Window Floating**, and **Teja Retile This Desktop**.
+The pack adds searchable actions including **Pause Teja on This Desktop**, **Resume Teja on This Desktop**, **Teja Toggle Focused Window Floating**, and **Teja Retile This Desktop**.
 
 ## Development
 

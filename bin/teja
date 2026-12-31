@@ -7,7 +7,8 @@ usage() {
         '       teja snap {left|right|up|down|maximize|center}' \
         '       teja space {1|2|3|4|5|new|prev|next}' \
         '       teja goto {1|2|3|4|5}' \
-        '       teja {display-next|float|retile|pause|resume|toggle-pause|split|settings|cheatsheet|reload}' \
+        '       teja {pause|resume|toggle-pause} [all]    (this Desktop, or all Desktops)' \
+        '       teja {display-next|float|retile|split|settings|cheatsheet|reload}' \
         '       teja autoupdate {on|off|check|status}' \
         '       teja --version'
 }
@@ -48,6 +49,15 @@ case "${1-}:${2-}:$#" in
         ;;
     toggle-pause::1)
         action=pause
+        ;;
+    pause:all:2)
+        action=pause_all
+        ;;
+    resume:all:2)
+        action=resume_all
+        ;;
+    toggle-pause:all:2)
+        action=toggle_pause_all
         ;;
     help::1|--help::1|-h::1|::0)
         usage

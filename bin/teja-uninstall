@@ -4,7 +4,7 @@ set -eu
 unset CDPATH
 
 domain=org.hammerspoon.Hammerspoon
-setting_names='preferences shortcuts session appOverrides titleOverrides popupSizes autoUpdate'
+setting_names='preferences shortcuts session appOverrides titleOverrides popupSizes autoUpdate pausedDesktops'
 tab="$(printf '\t')"
 
 dry_run=0

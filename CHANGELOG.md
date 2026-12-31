@@ -2,6 +2,16 @@
 
 All notable changes to Teja are documented in this file.
 
+## v0.6.0 - 2026-12-30
+
+### Added
+- **Pause tiling per Desktop:** Each macOS Desktop (Space) can be paused on its own. Windows there stay where they are and move freely while other Desktops and displays keep tiling; resuming tiles them again. Paused Desktops are remembered across Hammerspoon reloads and restarts.
+- The menu bar shows **Paused** while the Desktop in use is paused.
+- **Pause all Desktops** in **Teja → More**, and `teja pause all`, `teja resume all` and `teja toggle-pause all`.
+
+### Changed
+- `⌃⌥⇧P`, the menu item, `teja pause|resume|toggle-pause` and the Tinycast commands now act on the current Desktop instead of all of them.
+
 ## v0.5.0 - 2026-12-30
 
 ### Added
