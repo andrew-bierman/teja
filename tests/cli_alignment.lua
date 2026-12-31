@@ -608,6 +608,17 @@ for bold in cliSection:gmatch("%*%*([^%*]+)%*%*") do
 end
 assert(verifiedTinycastMentions >= 4, "Expected at least 4 verified Tinycast command titles in README.md")
 
+-- Every Lua file Teja loads at runtime must be copied into the app bundle.
+do
+    local function read(path) local f = assert(io.open(path)); local s = f:read("*a"); f:close(); return s end
+    local copied = assert(read("build-settings.sh"):match("\ncp %-R ([^\n]-) \"%$resources/teja/\""), "bundle copy line not found")
+    copied = " " .. copied .. " "
+    for _, source in ipairs({"init.lua", "runtime.lua", "settings.lua", "tinycast.lua"}) do
+        for name in read(source):gmatch('dofile%(folder %.%. "([%w_]+%.lua)"%)') do
+            assert(copied:find(" " .. name .. " ", 1, true), "build-settings.sh does not ship " .. name)
+        end
+    end
+end
 print(string.format(
     "CLI & launcher alignment passed: %d presets/runtime actions, %d CLI actions, %d Tinycast scripts, %d README shortcuts verified",
     #sortedKeys(defaultPreset), #sortedKeys(cliDispatchedActions), #tinycastFiles, #sortedKeys(readmeActiveChords)
