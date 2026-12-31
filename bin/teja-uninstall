@@ -4,7 +4,7 @@ set -eu
 unset CDPATH
 
 domain=org.hammerspoon.Hammerspoon
-setting_names='preferences shortcuts session appOverrides titleOverrides popupSizes autoUpdate pausedDesktops'
+setting_names='preferences shortcuts session appOverrides titleOverrides popupSizes autoUpdate pausedDesktops tinycast'
 tab="$(printf '\t')"
 
 dry_run=0
@@ -331,6 +331,7 @@ fi
 
 # --- What is left -----------------------------------------------------------
 
+say "Note: if you ran 'teja tinycast on', run 'teja tinycast off' first to remove managed Tinycast commands."
 say ""
 if [ "$attention" -eq 1 ]; then
     warn "not finished: fix the problems above before deleting $root"

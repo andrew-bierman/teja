@@ -7,14 +7,31 @@
 //   domain: defaults to $TEJA_TINYCAST_DOMAIN or com.abueammar.tinycast.
 //   backupDir: defaults to ~/Library/Application Support/Teja.
 //   enable: "1" also sets customCommandsEnabled (used by `teja tinycast on`).
-// Prints "changed" or "unchanged". Aborts without writing if the stored
-// value is not a JSON array. Never touches entries that are not Teja-managed
-// (UUID prefix 00000000-0000-4000-8000-) or old Raycast imports of Teja
-// scripts (command runs an integrations/tinycast script).
+// Prints "changed" or "unchanged" to stdout. Aborts without writing if the
+// stored value is not NSData containing a JSON array or if backup fails.
+// Never touches entries that are not Teja-managed (UUID prefix
+// 00000000-0000-4000-8000-) or strict Raycast imports of Teja scripts.
 // JXA, not hs.json: hs.json can turn [] into {}, which Tinycast decodes as
 // an empty library.
 
 const MANAGED_PREFIX = "00000000-0000-4000-8000-";
+const OLD_IMPORT_RE = /^(?:\/usr\/bin\/env\s+(?:sh|bash|zsh)|\/bin\/(?:sh|bash|zsh))\s+(?:'[^']*\/integrations\/tinycast\/[a-z0-9-]+\.sh'|"[^"]*\/integrations\/tinycast\/[a-z0-9-]+\.sh"|[^\s'"]*\/integrations\/tinycast\/[a-z0-9-]+\.sh)(?:\s+"\$@")?\s*$/;
+
+function writeStdout(line) {
+  const data = $.NSString.stringWithString(line + "\n")["dataUsingEncoding:"]($.NSUTF8StringEncoding);
+  $.NSFileHandle.fileHandleWithStandardOutput["writeData:"](data);
+}
+
+function canonicalStringify(value) {
+  if (Array.isArray(value)) {
+    return "[" + value.map(canonicalStringify).join(",") + "]";
+  }
+  if (value !== null && typeof value === "object") {
+    const keys = Object.keys(value).sort();
+    return "{" + keys.map((k) => JSON.stringify(k) + ":" + canonicalStringify(value[k])).join(",") + "}";
+  }
+  return JSON.stringify(value);
+}
 
 function arg(index) {
   // arguments[0..3] are osascript, -l, JavaScript, <script>; user args start at 4.
@@ -37,16 +54,16 @@ function main() {
   const defaults = $.NSUserDefaults.alloc["initWithSuiteName:"](domain);
   const raw = defaults["objectForKey:"]("customCommands");
   let existing = [];
-  if (raw) {
+  let rawText = null;
+  if (raw !== undefined && raw !== null) {
+    if (!raw["isKindOfClass:"]($.NSData.class)) {
+      throw new Error("Stored customCommands is not Data; aborting without writing");
+    }
     const text = ObjC.unwrap($.NSString.alloc["initWithData:encoding:"](raw, $.NSUTF8StringEncoding));
     if (text === undefined || text === null) throw new Error("Stored customCommands is not UTF-8 data");
     existing = JSON.parse(text);
     if (!Array.isArray(existing)) throw new Error("Stored customCommands is not a JSON array; aborting without writing");
-    // Back up the previous value before writing.
-    const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-    const backup = backupDir + "/tinycast-customCommands-" + stamp + ".json";
-    $.NSFileManager.defaultManager["createDirectoryAtPath:withIntermediateDirectories:attributes:error:"](backupDir, true, undefined, undefined);
-    $.NSString.stringWithString(text)["writeToFile:atomically:encoding:error:"](backup, true, $.NSUTF8StringEncoding, undefined);
+    rawText = text;
   }
 
   const desiredById = {};
@@ -57,7 +74,7 @@ function main() {
   }
 
   const isManaged = (entry) => typeof entry.id === "string" && entry.id.indexOf(MANAGED_PREFIX) === 0;
-  const isOldImport = (entry) => typeof entry.command === "string" && entry.command.indexOf("integrations/tinycast") !== -1;
+  const isOldImport = (entry) => desired.length > 0 && typeof entry.command === "string" && OLD_IMPORT_RE.test(entry.command);
 
   const result = [];
   const seen = {};
@@ -82,18 +99,26 @@ function main() {
     });
   }
 
-  const encoded = JSON.stringify(result);
-  if (encoded === JSON.stringify(existing)) {
+  if (canonicalStringify(result) === canonicalStringify(existing)) {
     if (enable && !defaults["boolForKey:"]("customCommandsEnabled")) {
       defaults["setBool:forKey:"](true, "customCommandsEnabled");
     }
-    console.log("unchanged");
+    writeStdout("unchanged");
     return;
   }
-  const data = $.NSString.stringWithString(encoded)["dataUsingEncoding:"]( $.NSUTF8StringEncoding);
+  // Back up the previous value only when modifying, and abort if backup fails.
+  if (rawText !== null) {
+    const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+    const backup = backupDir + "/tinycast-customCommands-" + stamp + ".json";
+    $.NSFileManager.defaultManager["createDirectoryAtPath:withIntermediateDirectories:attributes:error:"](backupDir, true, undefined, undefined);
+    const ok = $.NSString.stringWithString(rawText)["writeToFile:atomically:encoding:error:"](backup, true, $.NSUTF8StringEncoding, undefined);
+    if (!ok) throw new Error("Failed to back up customCommands to " + backup + "; aborting without writing");
+  }
+  const encoded = JSON.stringify(result);
+  const data = $.NSString.stringWithString(encoded)["dataUsingEncoding:"]($.NSUTF8StringEncoding);
   defaults["setObject:forKey:"](data, "customCommands");
   if (enable) defaults["setBool:forKey:"](true, "customCommandsEnabled");
-  console.log("changed");
+  writeStdout("changed");
 }
 
 main();

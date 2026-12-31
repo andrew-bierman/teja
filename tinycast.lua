@@ -86,7 +86,7 @@ if not hs then
     local seen = {}
     for _, id in ipairs({"focus_left", "focus_right", "snap_maximize", "preset_default", "tinycast_on"}) do
         local uuid = M.uuidFor(id)
-        assert(uuid:match("^00000000%-0000%-4000%-8000%-[0-9a-f]-"), "uuid prefix: " .. uuid)
+        assert(uuid:match("^00000000%-0000%-4000%-8000%-" .. string.rep("[0-9a-f]", 12) .. "$"), "uuid prefix: " .. uuid)
         assert(not seen[uuid], "duplicate uuid for " .. id)
         seen[uuid] = true
         assert(M.uuidFor(id) == uuid, "uuidFor not deterministic for " .. id)
