@@ -17,8 +17,10 @@
 const MANAGED_PREFIX = "00000000-0000-4000-8000-";
 
 function arg(index) {
+  // arguments[0..3] are osascript, -l, JavaScript, <script>; user args start at 4.
   const args = $.NSProcessInfo.processInfo.arguments;
-  return index < args.count ? ObjC.unwrap(args.objectAtIndex(index)) : undefined;
+  const i = index + 3;
+  return i < args.count ? ObjC.unwrap(args.objectAtIndex(i)) : undefined;
 }
 
 function main() {
@@ -27,24 +29,24 @@ function main() {
   const backupDir = arg(3) || $.NSProcessInfo.processInfo.environment.objectForKey("TEJA_TINYCAST_BACKUP_DIR") || $.NSProcessInfo.processInfo.environment.objectForKey("HOME") + "/Library/Application Support/Teja";
   const enable = arg(4) === "1";
 
-  const desiredText = $.NSString.stringWithContentsOfFile_encoding_error(desiredPath, $.NSUTF8StringEncoding, null);
+  const desiredText = $.NSString["stringWithContentsOfFile:encoding:error:"](desiredPath, $.NSUTF8StringEncoding, null);
   if (!desiredText) throw new Error("Cannot read desired commands: " + desiredPath);
   const desired = JSON.parse(ObjC.unwrap(desiredText));
   if (!Array.isArray(desired)) throw new Error("Desired commands must be a JSON array");
 
-  const defaults = $.NSUserDefaults.defaultsWithSuiteName(domain);
-  const raw = defaults.objectForKey("customCommands");
+  const defaults = $.NSUserDefaults.alloc["initWithSuiteName:"](domain);
+  const raw = defaults["objectForKey:"]("customCommands");
   let existing = [];
   if (raw) {
-    const text = ObjC.unwrap($.NSString.alloc().initWithData_encoding(raw, $.NSUTF8StringEncoding));
+    const text = ObjC.unwrap($.NSString.alloc["initWithData:encoding:"](raw, $.NSUTF8StringEncoding));
     if (text === undefined || text === null) throw new Error("Stored customCommands is not UTF-8 data");
     existing = JSON.parse(text);
     if (!Array.isArray(existing)) throw new Error("Stored customCommands is not a JSON array; aborting without writing");
     // Back up the previous value before writing.
     const stamp = new Date().toISOString().replace(/[:.]/g, "-");
     const backup = backupDir + "/tinycast-customCommands-" + stamp + ".json";
-    $.NSFileManager.defaultManager.createDirectoryAtPath_withIntermediateDirectories_attributes_error(backupDir, true, null, null);
-    $.NSString.stringWithString(text).writeToFile_atomically_encoding_error(backup, true, $.NSUTF8StringEncoding, null);
+    $.NSFileManager.defaultManager["createDirectoryAtPath:withIntermediateDirectories:attributes:error:"](backupDir, true, undefined, undefined);
+    $.NSString.stringWithString(text)["writeToFile:atomically:encoding:error:"](backup, true, $.NSUTF8StringEncoding, undefined);
   }
 
   const desiredById = {};
@@ -64,8 +66,7 @@ function main() {
       const fresh = desiredById[entry.id];
       if (!fresh) continue; // action no longer exists
       // Keep the user's isEnabled/showsInRootSearch/iconSymbol and unknown fields.
-      const merged = Object.assign({}, entry, {name: fresh.name, command: fresh.command});
-      result.push(merged);
+      result.push(Object.assign({}, entry, {name: fresh.name, command: fresh.command}));
       seen[entry.id] = true;
     } else if (!isOldImport(entry)) {
       result.push(entry);
@@ -83,15 +84,15 @@ function main() {
 
   const encoded = JSON.stringify(result);
   if (encoded === JSON.stringify(existing)) {
-    if (enable && !defaults.boolForKey("customCommandsEnabled")) {
-      defaults.setBool_forKey(true, "customCommandsEnabled");
+    if (enable && !defaults["boolForKey:"]("customCommandsEnabled")) {
+      defaults["setBool:forKey:"](true, "customCommandsEnabled");
     }
     console.log("unchanged");
     return;
   }
-  const data = $.NSString.stringWithString(encoded).dataUsingEncoding($.NSUTF8StringEncoding);
-  defaults.setObject_forKey(data, "customCommands");
-  if (enable) defaults.setBool_forKey(true, "customCommandsEnabled");
+  const data = $.NSString.stringWithString(encoded)["dataUsingEncoding:"]( $.NSUTF8StringEncoding);
+  defaults["setObject:forKey:"](data, "customCommands");
+  if (enable) defaults["setBool:forKey:"](true, "customCommandsEnabled");
   console.log("changed");
 }
 
