@@ -80,9 +80,16 @@ Switch between **Default (Arrows)**, **Omarchy** (including `⌥1`–`⌥5` Desk
 
 ## CLI & Tinycast
 
-Run `teja --help` (or `bin/teja --help`) for terminal actions (`focus`, `swap`, `snap`, `space`, `goto`, `display-next`, `float`, `retile`, `pause`, `resume`, `toggle-pause`, `split`, `settings`, `cheatsheet`, `reload`, `help`, `--version`). Per-command help is available via `teja help <command>` or `teja <command> --help`.
+Run `teja --help` (or `bin/teja --help`) for terminal actions (`autoupdate`, `focus`, `swap`, `snap`, `space`, `goto`, `display-next`, `float`, `retile`, `pause`, `resume`, `toggle-pause`, `split`, `settings`, `cheatsheet`, `reload`, `tinycast`, `help`, `--version`). Per-command help is available via `teja help <command>` or `teja <command> --help`.
 
-For Tinycast, enable **Custom Commands**, then choose **Settings → Commands → Import Raycast Scripts** and select [integrations/tinycast](integrations/tinycast). The pack covers every tiling action, including snaps (**Teja Snap Left Half**, **Teja Maximize Window**, **Teja Center Window**), Desktop switching and moves (**Teja Switch to Desktop 1**, **Teja Send Window to Desktop 1**, **Teja Send Window to New Desktop**), multi-display moves (**Teja Move Window to Next Display**), **Teja Shortcuts Cheatsheet**, **Pause Teja**, **Resume Teja**, **Teja Toggle Focused Window Floating**, and **Teja Retile This Desktop**.
+Tinycast is Teja's super menu: every action above is searchable there with its current key binding shown in the command name (Tinycast has no subtitle for custom commands, so the binding goes in the name, e.g. `Teja: Focus left  ⌥←`; unbound actions get no suffix). Opt in with `teja tinycast on` (says so and does nothing if Tinycast is not installed), `teja tinycast off` removes only Teja-managed commands and stops managing, and `teja tinycast sync` resyncs. While on, Teja resyncs on load and after shortcut changes, and only restarts Tinycast when the command list actually changed. Tinycast stores custom commands in its UserDefaults domain, which is not a public API, so Teja writes them with a JXA script and backs up the previous value first.
+
+The manual route still works: enable **Custom Commands**, then choose **Settings → Commands → Import Raycast Scripts** and select the script folder:
+
+- **Homebrew:** `$(brew --prefix teja)/libexec/integrations/tinycast` (run `echo "$(brew --prefix teja)/libexec/integrations/tinycast"` to get the full path; in the folder picker press `⌘⇧G` and paste it). This `opt` path stays the same across upgrades.
+- **From source:** [integrations/tinycast](integrations/tinycast) in your checkout.
+
+The pack adds searchable actions including **Pause Teja on This Desktop**, **Resume Teja on This Desktop**, **Teja Snap Left Half**, **Teja Maximize Window**, **Teja Center Window**, **Teja Switch to Desktop 1**, **Teja Send Window to Desktop 1**, **Teja Send Window to New Desktop**, **Teja Move Window to Next Display**, **Teja Shortcuts Cheatsheet**, **Teja Toggle Focused Window Floating**, and **Teja Retile This Desktop**.
 
 ## Development
 
@@ -95,7 +102,9 @@ luajit layout.lua
 luajit rules.lua
 luajit session.lua
 luajit settings.lua
+luajit tinycast.lua
 luajit test.lua
+luajit tests/cli_alignment.lua
 luajit tests/cli_alignment.lua
 luajit e2e.lua
 ```

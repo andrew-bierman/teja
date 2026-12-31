@@ -154,6 +154,27 @@ local function validatePreset(name, preset)
     end
 end
 
+-- Lua presets in settings.lua must be identical to the Swift ones.
+local function parseLuaPreset(source, name)
+    local body = source:match("local%s+" .. name .. "%s*=%s*(%b{})")
+    assert(body, "Could not parse Lua preset '" .. name .. "' from settings.lua")
+    local map = {}
+    for k, v in body:gmatch('([%w_]+)%s*=%s*"([^"]*)"') do
+        assert(map[k] == nil, "Duplicate key '" .. k .. "' in Lua preset " .. name)
+        map[k] = v
+    end
+    assert(next(map), "Lua preset '" .. name .. "' parsed 0 entries")
+    return map
+end
+local luaPresets = {
+    default = parseLuaPreset(readFile("settings.lua"), "defaultPreset"),
+    omarchy = parseLuaPreset(readFile("settings.lua"), "omarchyPreset"),
+    hyprland = parseLuaPreset(readFile("settings.lua"), "hyprlandPreset"),
+}
+assertSetEquals("settings.lua defaultPreset vs TejaSettings.swift defaultPreset", luaPresets.default, defaultPreset)
+assertSetEquals("settings.lua omarchyPreset vs TejaSettings.swift omarchyPreset", luaPresets.omarchy, omarchyPreset)
+assertSetEquals("settings.lua hyprlandPreset vs TejaSettings.swift hyprlandPreset", luaPresets.hyprland, hyprlandPreset)
+
 validatePreset("defaultPreset", defaultPreset)
 validatePreset("omarchyPreset", omarchyPreset)
 validatePreset("hyprlandPreset", hyprlandPreset)
@@ -249,6 +270,10 @@ for id in pairs(runtimeActions) do runtimeCommandActions[id] = true end
 for id in cmdActionsBlock:gmatch("([%a_][%w_]*)%s*=%s*function") do
     runtimeCommandActions[id] = true
 end
+-- Non-function entries (tinycast_on/off/sync, presets) reference locals.
+for id in cmdActionsBlock:gmatch("([%a_][%w_]*)%s*=%s*[a-z]") do
+    runtimeCommandActions[id] = true
+end
 
 -- ============================================================================
 -- 3. Parse and execute bin/teja (--help, dispatch, version, error/suggestions)
@@ -303,6 +328,9 @@ assert(#cliInvocations > 0, "Parsed 0 CLI command invocations from bin/teja --he
 -- Dynamically execute every documented CLI command using TEJA_OPEN_CMD=/bin/echo (no Hammerspoon!).
 local cliDispatchedActions = {}
 for _, inv in ipairs(cliInvocations) do
+    if inv.args[1] == "autoupdate" then
+        assert(io.open(rootDir .. "/bin/teja-autoupdate", "r"), "bin/teja-autoupdate missing")
+    else
     local out, err, code = runCLI(inv.args, "TEJA_OPEN_CMD=/bin/echo")
     assert(code == 0 and err == "",
         string.format("bin/teja %s failed: code=%d err=%s", inv.label, code, err))
@@ -312,10 +340,16 @@ for _, inv in ipairs(cliInvocations) do
     assert(not cliDispatchedActions[action],
         string.format("Multiple bin/teja invocations dispatch identical action '%s'", action))
     cliDispatchedActions[action] = inv.label
+    end
 end
 
--- Cross-check bin/teja dispatched actions vs runtime.lua commandActions (1-to-1).
-assertSetEquals("bin/teja dispatched actions vs runtime.lua commandActions", cliDispatchedActions, runtimeCommandActions)
+-- Cross-check bin/teja dispatched actions vs runtime.lua commandActions (1-to-1),
+-- except the preset_* actions, which are Tinycast-only (no CLI verb).
+local cliExpected = {}
+for id in pairs(runtimeCommandActions) do
+    if not id:match("^preset_") then cliExpected[id] = true end
+end
+assertSetEquals("bin/teja dispatched actions vs runtime.lua commandActions", cliDispatchedActions, cliExpected)
 for id in pairs(defaultPreset) do
     assert(cliDispatchedActions[id], "TejaSettings.swift shortcut '" .. id .. "' is unreachable via bin/teja")
 end
@@ -435,13 +469,39 @@ for _, fullPath in ipairs(tinycastFiles) do
     tinycastActions[action] = base
 
     assert(runtimeCommandActions[action], base .. " targets unknown runtime action: " .. action)
-    assert(cliDispatchedActions[action], base .. " targets action missing from bin/teja: " .. action)
+    if not action:match("^preset_") then
+        assert(cliDispatchedActions[action], base .. " targets action missing from bin/teja: " .. action)
+    end
 end
 
--- Every shortcut action + explicit pause_on/resume must have a Tinycast script.
-local expectedTinycastActions = {pause_on = true, resume = true}
-for id in pairs(defaultPreset) do expectedTinycastActions[id] = true end
-assertSetEquals("integrations/tinycast/*.sh actions vs expected launcher actions", tinycastActions, expectedTinycastActions)
+-- Every runtime command action (shortcuts, pause/resume, presets, tinycast
+-- on/off/sync, reload) must have exactly one Tinycast script.
+assertSetEquals("integrations/tinycast/*.sh actions vs runtime commandActions", tinycastActions, runtimeCommandActions)
+
+-- tinycast.lua: stable UUIDs, name formatting, desired list shape.
+local Tinycast = dofile(rootDir .. "/tinycast.lua")
+local seenUuids = {}
+for id in pairs(runtimeCommandActions) do
+    local uuid = Tinycast.uuidFor(id)
+    assert(uuid:match("^00000000%-0000%-4000%-8000%-[0-9a-f]+$"), "Bad managed UUID for " .. id .. ": " .. uuid)
+    assert(not seenUuids[uuid], "Duplicate managed UUID " .. uuid)
+    seenUuids[uuid] = id
+end
+assert(Tinycast.formatName("Focus left", "alt+left") == "Teja: Focus left  ⌥←")
+assert(Tinycast.formatName("Switch to Desktop 1", "") == "Teja: Switch to Desktop 1")
+local sampleActions = {{"focus_left", "Focus left", "alt+left"}, {"goto_space_1", "Switch to Desktop 1", ""}}
+local desired = Tinycast.desiredCommands(sampleActions, {focus_left = "ctrl+alt+left"})
+assert(#desired == 2 and desired[1].name == "Teja: Focus left  ⌃⌥←", "desiredCommands name drift")
+assert(desired[1].id == Tinycast.uuidFor("focus_left"))
+assert(desired[2].command == "/usr/bin/open -g 'hammerspoon://teja-action?action=goto_space_1'")
+
+-- sync.js: JXA merge, domain overridable, preserves user fields.
+local syncSrc = readFile("integrations/tinycast/sync.js")
+assert(syncSrc:find("customCommands", 1, true), "sync.js must read customCommands")
+assert(syncSrc:find("customCommandsEnabled", 1, true), "sync.js must set customCommandsEnabled")
+assert(syncSrc:find("TEJA_TINYCAST_DOMAIN", 1, true), "sync.js domain must be overridable")
+assert(syncSrc:find("00000000%-0000%-4000%-8000%-", 1, true) or syncSrc:find("00000000-0000-4000-8000-", 1, true), "sync.js must recognise managed UUID prefix")
+assert(syncSrc:find("integrations/tinycast", 1, true), "sync.js must drop old Raycast imports")
 
 -- ============================================================================
 -- 5. Parse and validate README.md (Default Shortcuts table & CLI/Tinycast section)

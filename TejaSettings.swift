@@ -2,6 +2,10 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
+// From the macOS 27 SDK `@State` is a macro whose compiler plugin ships only with Xcode, and Homebrew
+// builds with the Command Line Tools. The alias selects the property wrapper, which needs no plugin.
+private typealias ViewState<Value> = SwiftUI.State<Value>
+
 struct Preferences: Codable {
     var gap: Int
     var padding: Int
@@ -58,7 +62,6 @@ struct CheatsheetPayload: Codable {
     let shortcuts: [Shortcut]
 }
 
-@main
 struct TejaSettings: App {
     enum Mode {
         case settings(Settings)
@@ -136,10 +139,10 @@ enum SettingsTab: Hashable {
 }
 
 struct SettingsView: View {
-    @State private var draft: Settings
-    @State private var selectedApp: String?
-    @State private var selectedTab: SettingsTab
-    @State private var showResetAlert = false
+    @ViewState private var draft: Settings
+    @ViewState private var selectedApp: String?
+    @ViewState private var selectedTab: SettingsTab
+    @ViewState private var showResetAlert = false
 
     init(initial: Settings, tab: SettingsTab = .layout) {
         // Each settings process opens one editing session from Hammerspoon's current settings.
@@ -529,7 +532,7 @@ struct SettingsView: View {
 
 struct CheatsheetView: View {
     let shortcuts: [Shortcut]
-    @State private var query = ""
+    @ViewState private var query = ""
 
     private var filtered: [Shortcut] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)

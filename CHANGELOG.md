@@ -2,10 +2,12 @@
 
 All notable changes to Teja are documented in this file.
 
-## Unreleased
+## v0.7.0 - 2026-12-30
 
 ### Added
-- **Expanded Tinycast launcher pack:** Added 21 Raycast/Tinycast script commands in `integrations/tinycast/` covering `snap` (`left`, `right`, `up`, `down`, `maximize`, `center`), `goto` (`1`–`5`), `space` (`1`–`5`, `new`, `prev`, `next`), `display-next`, and `cheatsheet`.
+- **Tinycast as super menu:** `teja tinycast on|off|sync` manages Tinycast custom commands for every Teja action, with the current key binding in each command name (Tinycast has no subtitle for custom commands). Managed entries use stable UUIDs, keep user toggles/icons, and resync on load and after shortcut changes; Tinycast restarts only when the list actually changes. Tinycast storage is not a public API, so the merge runs in JXA and backs up the previous value.
+- **Shortcut presets from Tinycast:** `preset_default`, `preset_omarchy` and `preset_hyprland` actions apply the same mappings as the Settings app, unbound by default.
+- **Expanded Tinycast launcher pack:** Added 21 Raycast/Tinycast script commands in `integrations/tinycast/` covering `snap` (`left`, `right`, `up`, `down`, `maximize`, `center`), `goto` (`1`–`5`), `space` (`1`–`5`, `new`, `prev`, `next`), `display-next`, and `cheatsheet`, plus scripts for pause-all/resume-all, presets, reload and `teja tinycast` itself.
 - **Cross-surface alignment test:** Added `tests/cli_alignment.lua` (pure Lua/LuaJIT, no Hammerspoon required) to verify alignment across `bin/teja`, `runtime.lua`, `TejaSettings.swift` presets/cheatsheet metadata, `README.md` shortcuts/CLI docs, and `integrations/tinycast/*.sh` scripts.
 - **Architecture documentation:** Added `docs/ARCHITECTURE.md` detailing the module map, tiling/IPC data flows, persistence keys, and extension points.
 
