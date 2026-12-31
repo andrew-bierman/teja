@@ -14,6 +14,41 @@ All notable changes to Teja are documented in this file.
 ### Changed
 - **CLI help & error ergonomics:** Improved `bin/teja --help` layout, added per-command help (`teja help <command>` / `teja <command> --help`), and added actionable non-zero error diagnostics with typo and alias suggestions for unknown commands or invalid targets.
 
+## v0.6.0 - 2026-12-30
+
+### Added
+- **Pause tiling per Desktop:** Each macOS Desktop (Space) can be paused on its own. Windows there stay where they are and move freely while other Desktops and displays keep tiling; resuming tiles them again. Paused Desktops are remembered across Hammerspoon reloads and restarts.
+- The menu bar shows **Paused** while the Desktop in use is paused.
+- **Pause all Desktops** in **Teja → More**, and `teja pause all`, `teja resume all` and `teja toggle-pause all`.
+
+### Changed
+- `⌃⌥⇧P`, the menu item, `teja pause|resume|toggle-pause` and the Tinycast commands now act on the current Desktop instead of all of them.
+
+## v0.5.0 - 2026-12-30
+
+### Added
+- **Automatic updates:** `teja autoupdate on` installs Teja, Lua included, as `~/Applications/Teja Settings.app` and keeps it current from GitHub releases with Sparkle. Hammerspoon reloads once an update is in place, keeping your layouts. Run it once; `teja autoupdate off` or **Teja → More → Install updates automatically** stops the checks.
+- **Check for Updates…** in **Teja → More**.
+- Releases now ship a universal app zip and a signed `appcast.xml`.
+
+## v0.4.2 - 2026-12-30
+
+### Fixed
+- **Full-screen apps:** Teja no longer moves, resizes or counts full-screen windows. Entering full screen used to mark the window as manually placed, so it stayed floating after you left full screen, and snap, float, move-to-display and send-to-Desktop shortcuts acted on full-screen windows.
+- **Borderless full screen:** Windows that cover the whole display without macOS full screen (games, non-native full screen) are left alone too.
+- **Exiting full screen:** Teja waits a second for the macOS animation before it lays out windows again, and it does not tile on a full-screen Space.
+
+## v0.4.1 - 2026-12-29
+
+### Added
+- **`teja-doctor` and `teja-uninstall`:** An install health check with a [troubleshooting guide](docs/TROUBLESHOOTING.md), and a safe uninstaller for the loader line, CLI link and saved settings.
+- **Tinycast with Homebrew:** Documented where the installed script commands live (`$(brew --prefix teja)/libexec/integrations/tinycast`).
+
+### Fixed
+- **Homebrew install on macOS 27:** `Teja Settings.app` failed to compile with the Command Line Tools SDK, which lacks the plugin for the SwiftUI `@State` macro.
+- **Headless installs:** `build-settings.sh` signs ad-hoc when the signing identity it found cannot be used, such as with a locked keychain.
+- CI now compiles the app against the macOS 27 Command Line Tools and Xcode.
+
 ## v0.4.0 - 2026-12-19
 
 ### Added
