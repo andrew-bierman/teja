@@ -44,7 +44,7 @@ The Hammerspoon config loads Teja more than once, often after moving from a sour
 ## Teja runs but windows do not move
 
 1. Turn on Hammerspoon in **System Settings → Privacy & Security → Accessibility**. If it is already on and nothing moves, turn it off and on again.
-2. Hover over the Teja icon. If it says **Teja (paused)**, choose **Resume tiling** from its menu.
+2. Hover over the Teja icon. If it says **Teja (paused)** or **Teja (paused on this Desktop)**, choose **Resume tiling on this Desktop** from its menu.
 3. Check why the window is not tiled, as described next.
 
 ## One window is not tiled
@@ -65,6 +65,7 @@ Focus the window and choose **Teja → More → Diagnostics → Show focused win
 | Floated for this window | You floated this window. **Retile this Desktop** leaves it floating. | Choose **Float or tile focused window** (`⌃⌥⇧F`). |
 | Window did not fit the tile’s minimum size | The app refused to shrink to its tile. | Make room by closing or moving a window, then choose **Retile this Desktop**. The **Try a larger tile when needed** and **Float windows that cannot fit** settings control this. |
 | Waiting for placement | Teja has not placed the window yet. | Wait a moment. If it stays, choose **Retile this Desktop**, then check that Teja is not paused. |
+| Tiling is paused on this Desktop | This Desktop was paused. | Press `⌃⌥⇧P`, or choose **Resume tiling on this Desktop**. |
 | No focused window | macOS reports no focused window. | Click the window and try again. |
 
 The shortcuts in this guide are the defaults. **Teja → Shortcuts cheatsheet** shows yours.

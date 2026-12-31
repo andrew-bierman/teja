@@ -1,6 +1,6 @@
 #!/bin/sh
 # @raycast.schemaVersion 1
-# @raycast.title Pause Teja
+# @raycast.title Pause Teja on This Desktop
 # @raycast.mode silent
 # @raycast.needsConfirmation false
 

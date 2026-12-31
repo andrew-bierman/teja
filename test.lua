@@ -1,5 +1,6 @@
 -- Run from this directory with luajit test.lua.
 local events, hotkeys, windows, urlEvents = {}, {}, {}, {}
+local menuTitle
 local pending, menu, tap, pointer, held, focused, alert
 local stored, reloaded = {}, 0
 local clock = 1000000000
@@ -68,7 +69,7 @@ hs = {
         event = {types = {leftMouseUp = 1, leftMouseDragged = 2}},
         new = function(_, fn) tap = fn return {start = function(self) return self end, stop = function() end} end},
     menubar = {new = function()
-        return {setIcon = function() end, setTooltip = function() end, setMenu = function(_, fn) menu = fn end}
+        return {setIcon = function() end, setTitle = function(_, text) menuTitle = text end, setTooltip = function() end, setMenu = function(_, fn) menu = fn end}
     end},
     webview = {usercontent = {new = function() return {setCallback = function(self) return self end} end}},
     alert = {show = function(message) alert = message end},
@@ -147,9 +148,11 @@ urlEvents["teja-action"]("teja-action", {action="focus_right"})
 assert(focused == b)
 urlEvents["teja-action"]("teja-action", {action="pause_on"})
 urlEvents["teja-action"]("teja-action", {action="pause_on"})
-menuItem(menu(), "Resume tiling")
+menuItem(menu(), "Resume tiling on this Desktop")
+assert(menuTitle == "Paused", "the menu bar must show a paused Desktop")
 urlEvents["teja-action"]("teja-action", {action="resume"})
-menuItem(menu(), "Pause tiling")
+menuItem(menu(), "Pause tiling on this Desktop")
+assert(menuTitle == nil)
 urlEvents["teja-action"]("teja-action", {action="unknown"})
 assert(focused == b)
 hotkeys["alt+shift+left"]()
@@ -640,4 +643,174 @@ do
     assert(pcall(urlEvents["teja-action"], "teja-action", {action = "display_next"}))
 end
 
-print("Split, release, close, display resize, directional swap, native snap reservation, resize, reload, and minimum-size, external placement, multi-display, Desktop move, cheatsheet, and settings rule checks passed")
+-- Pausing is per Desktop: each display's Space is paused on its own and survives reloads.
+do
+    local realAfter, realGet = hs.timer.doAfter, filter.getWindows
+    local timers = {}
+    hs.timer.doAfter = function(_, fn)
+        local timer = {fn = fn}
+        function timer:stop() self.stopped = true end
+        table.insert(timers, timer)
+        return timer
+    end
+    local function settle()
+        clock = clock + 10000000000
+        while #timers > 0 do
+            local timer = table.remove(timers, 1)
+            if not timer.stopped then timer.fn() end
+        end
+    end
+    local function display(id, x)
+        local rect = {x = x, y = 0, w = 1000, h = 700}
+        return {id = function() return id end, frame = function() return rect end, fullFrame = function() return rect end}
+    end
+    local left, right = display(1, 0), display(2, 1000)
+    -- Desktop 1 has no UUID on a real Mac.
+    local spaces = {[1] = {{ManagedSpaceID = 1, uuid = ""}, {ManagedSpaceID = 5, uuid = "FIVE"}},
+        [2] = {{ManagedSpaceID = 30, uuid = "RIGHT"}}}
+    local active, mouseScreen, switched = {[1] = 1, [2] = 30}, left, nil
+    hs.spaces.activeSpaceOnScreen = function(target) return active[target:id()] end
+    hs.spaces.windowSpaces = function(window) return {window.space} end
+    hs.spaces.data_managedDisplaySpaces = function() return {{Spaces = spaces[1]}, {Spaces = spaces[2]}} end
+    hs.spaces.watcher = {new = function(fn)
+        switched = fn
+        return {start = function(self) return self end, stop = function() end}
+    end}
+    hs.screen = {mainScreen = function() return focused.display end}
+    hs.mouse.getCurrentScreen = function() return mouseScreen end
+    filter.getWindows = function()
+        local allowed = {}
+        for _, window in pairs(windows) do
+            if window.space == active[window.display:id()] then table.insert(allowed, window) end
+        end
+        table.sort(allowed, function(x, y) return x:id() < y:id() end)
+        return allowed
+    end
+    local function place(id, target, space)
+        local window = addWindow(id)
+        window.display, window.space = target, space
+        return window
+    end
+    local function act(action) urlEvents["teja-action"]("teja-action", {action = action}); settle() end
+    local function drag(window, rect, point)
+        held, window.rect, pointer = true, rect, point
+        tap({getType = function() return 2 end, location = function() return point end})
+        events.moved(window)
+        held = false
+        tap({getType = function() return 1 end, location = function() return point end})
+        settle()
+    end
+
+    for key in pairs(windows) do windows[key] = nil end
+    for key in pairs(stored) do stored[key] = nil end
+    held = false
+    local one, two = place(41, left, 1), place(42, left, 1)
+    local far, farther = place(43, right, 30), place(44, right, 30)
+    focused = one
+    hs.shutdownCallback = nil
+    dofile("./init.lua")
+    settle()
+    assert(one.rect.w < 600 and two.rect.x > one.rect.x and far.rect.w < 600, "precondition: both displays tiled")
+
+    hotkeys["ctrl+alt+shift+p"]()
+    settle()
+    assert(menuTitle == "Paused" and #stored["teja.pausedDesktops"] == 1 and alert:find("this Desktop", 1, true))
+
+    -- Windows on the paused Desktop move freely; a drop onto a neighbour does not swap them.
+    local neighbour, free = two.rect, {x = 520, y = 200, w = 300, h = 250}
+    drag(one, free, {x = 700, y = 215})
+    assert(one.rect == free and two.rect == neighbour, "a paused window was moved")
+    events.changed()
+    settle()
+    for _, action in ipairs({"retile", "swap", "swap_right", "split"}) do act(action) end
+    assert(one.rect == free and two.rect == neighbour, "a tiling command moved a paused Desktop's window")
+    local added = place(45, left, 1)
+    added.rect = {x = 60, y = 60, w = 320, h = 240}
+    local opened = added.rect
+    events.changed()
+    settle()
+    assert(added.rect == opened, "a new window on a paused Desktop was tiled")
+
+    -- The other display keeps tiling.
+    windows[4] = nil
+    events.closed(farther)
+    events.changed()
+    settle()
+    assert(far.rect.w == 1000 and one.rect == free, "the other display must keep tiling")
+    focused = far
+    switched()
+    assert(menuTitle == nil, "the indicator follows the display in use")
+    mouseScreen = left
+    menuItem(menu(), "Resume tiling on this Desktop")
+    mouseScreen = right
+    menuItem(menu(), "Pause tiling on this Desktop")
+    focused = one
+    switched()
+    assert(menuTitle == "Paused")
+
+    -- Another Desktop on the same display tiles, and switching back leaves the paused one alone.
+    active[1] = 5
+    local five = place(46, left, 5)
+    focused = five
+    switched()
+    settle()
+    assert(menuTitle == nil and five.rect.w == 1000 and one.rect == free)
+    -- The window list can still hold the paused Desktop's windows right after a switch.
+    local listed = filter.getWindows
+    filter.getWindows = function() return {one, two, added, five} end
+    events.changed()
+    settle()
+    assert(one.rect == free and added.rect == opened, "a lagging window list moved paused windows")
+    filter.getWindows = listed
+    active[1] = 1
+    focused = one
+    switched()
+    settle()
+    assert(menuTitle == "Paused" and one.rect == free and added.rect == opened)
+
+    -- A reload restores the pause, even after macOS renumbers a Desktop.
+    focused = five
+    active[1] = 5
+    switched()
+    act("pause_on")
+    local parked = {x = 30, y = 40, w = 500, h = 400}
+    five.rect = parked
+    hs.shutdownCallback()
+    hs.shutdownCallback = nil
+    spaces[1][2].ManagedSpaceID, active[1], five.space = 77, 77, 77
+    dofile("./init.lua")
+    settle()
+    assert(menuTitle == "Paused" and five.rect == parked, "the pause must survive a reload and a new Space id")
+    act("resume")
+    assert(menuTitle == nil and five.rect.w == 1000, "resume must re-tile")
+
+    active[1], focused = 1, one
+    switched()
+    settle()
+    assert(one.rect == free, "Desktop 1 stays paused")
+    act("pause")
+    assert(one.rect ~= free and two.rect.w < 600 and added.rect ~= opened and menuTitle == nil,
+        "toggling again must re-tile the Desktop, including windows opened while paused")
+
+    -- The pause on all Desktops is separate, and resuming this Desktop lifts it.
+    act("pause_all")
+    assert(menuTitle == "Paused")
+    act("resume_all")
+    assert(menuTitle == nil)
+    act("toggle_pause_all")
+    act("resume")
+    assert(menuTitle == nil)
+
+    -- An explicit float stays floated through a pause.
+    focused = one
+    act("float")
+    act("pause_on")
+    local floating = {x = 90, y = 90, w = 260, h = 200}
+    one.rect = floating
+    act("resume")
+    assert(one.rect == floating, "resume must not tile an explicitly floated window")
+
+    hs.timer.doAfter, filter.getWindows = realAfter, realGet
+end
+
+print("Split, release, close, display resize, directional swap, native snap reservation, resize, reload, and minimum-size, external placement, multi-display, Desktop move, per-Desktop pause, cheatsheet, and settings rule checks passed")

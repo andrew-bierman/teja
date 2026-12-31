@@ -128,11 +128,12 @@ if restored then
         if saved.floating ~= "minimum" then floated[id] = saved.floating end
     end
 end
-local displayWatcher
+local displayWatcher, spaceWatcher
 local previousShutdown = hs.shutdownCallback
 hs.shutdownCallback = function()
     if accessibility then accessibility:setTimeout(0) end
     if displayWatcher then displayWatcher:stop() end
+    if spaceWatcher then spaceWatcher:stop() end
     if pid then
         if preferences.restoreLayouts then
             hs.settings.set("teja.session", Session.capture(pid, trees, placed, order, floated, snappedSides, nextOrder, paused))
@@ -197,10 +198,40 @@ local function protected(id)
     return floated[id] == true or floated[id] == "minimum"
 end
 
+-- Desktops paused one at a time. `paused` further down pauses all of them.
+local pausedDesktops = hs.settings.get("teja.pausedDesktops") or {}
+
+-- Space ids paused now. Matched by UUID on every call, so a renumbered Desktop stays paused.
+local function pausedSpaces()
+    if #pausedDesktops == 0 then return {} end
+    local displays = hs.spaces.data_managedDisplaySpaces and hs.spaces.data_managedDisplaySpaces()
+    return Session.pausedSpaces(pausedDesktops, displays)
+end
+
+local function desktopPaused(screen)
+    local space = screen and hs.spaces.activeSpaceOnScreen(screen)
+    return space ~= nil and pausedSpaces()[space] == true
+end
+
+local function onPausedDesktop(window)
+    if #pausedDesktops == 0 then return false end
+    -- The window's own Space, since the filter's window list can lag a Desktop switch.
+    local spaces = hs.spaces.windowSpaces and hs.spaces.windowSpaces(window)
+    if spaces and #spaces == 1 then return pausedSpaces()[spaces[1]] == true end
+    return desktopPaused(window:screen())
+end
+
+-- Forget where Teja put a window, so resuming tiles it again. Explicit floats stay floated.
+local function release(id)
+    placed[id], snappedSides[id], minimumSizes[id] = nil, nil, nil
+    if floated[id] ~= true then floated[id] = nil end
+end
+
 local function windowStatus(window)
     if not window then return "No focused window" end
     local reason = exclusion(window)
     if reason then return reason end
+    if onPausedDesktop(window) then return "Tiling is paused on this Desktop" end
     local id = window:id()
     if snappedSides[id] == "placed" then return "Placed by another app" end
     if snappedSides[id] then return "Positioned by macOS snap" end
@@ -333,7 +364,9 @@ local function reflow()
             elseif screen and not openingSizes[windowID] then
                 openingSizes[windowID] = window:frame()
             end
-            if not settle and screen and floated[windowID] then
+            if windowID and onPausedDesktop(window) then
+                release(windowID)
+            elseif not settle and screen and floated[windowID] then
                 if not placed[windowID] then remember(window, screen) end
                 local side, last = snappedSides[windowID], placed[windowID]
                 if preferences.retileNativeSnap and side and last.screen == screen:id()
@@ -360,7 +393,7 @@ local function reflow()
 
     for id, group in pairs(displays) do
         -- The filter's cached window list can lag the switch to a full-screen Space.
-        if onFullScreenSpace(group.screen) then goto continue end
+        if onFullScreenSpace(group.screen) or desktopPaused(group.screen) then goto continue end
         table.sort(group.windows, function(a, b) return order[a:id()] < order[b:id()] end)
         for _, window in ipairs(group.windows) do table.insert(group.ids, window:id()) end
         local area = group.screen:frame()
@@ -488,8 +521,32 @@ function schedule()
     end)
 end
 
-displayWatcher = hs.screen and hs.screen.watcher and hs.screen.watcher.new(function()
-    if preferences.retileOnDisplayChange then schedule() end
+local menu = hs.menubar.new()
+local function currentScreen()
+    local window = hs.window.focusedWindow()
+    return (window and window:isStandard() and window:screen())
+        or (hs.screen and hs.screen.mainScreen and hs.screen.mainScreen())
+        or (window and window:screen())
+end
+
+local function updateIndicator()
+    if not menu then return end
+    local here = not paused and desktopPaused(currentScreen())
+    menu:setTitle((paused or here) and "Paused" or nil)
+    menu:setTooltip(paused and "Teja (paused)" or here and "Teja (paused on this Desktop)" or "Teja")
+end
+
+local screenWatcher = hs.screen and hs.screen.watcher
+if screenWatcher then
+    -- The second form also reports focus moving to another display, with a true argument.
+    displayWatcher = (screenWatcher.newWithActiveScreen or screenWatcher.new)(function(activeOnly)
+        updateIndicator()
+        if not activeOnly and preferences.retileOnDisplayChange then schedule() end
+    end):start()
+end
+spaceWatcher = hs.spaces.watcher and hs.spaces.watcher.new(function()
+    updateIndicator()
+    schedule()
 end):start()
 
 local events = hs.window.filter
@@ -525,7 +582,7 @@ local function exchangeFrames(window, other, original, screen)
 end
 
 local function dropTarget(window, point)
-    if paused or not window or not eligible(window) then return end
+    if paused or not window or not eligible(window) or onPausedDesktop(window) then return end
     local id, screen = window:id(), window:screen()
     local last = placed[id]
     if floated[id] or not last or not manuallyPlaced(window, screen) then return end
@@ -581,6 +638,10 @@ end
 
 local function finishMove(window, point)
     if paused or not eligible(window) then return end
+    if onPausedDesktop(window) then
+        schedule()
+        return
+    end
     local id, screen = window:id(), window:screen()
     local last = placed[id]
     if not screen or not last then return end
@@ -660,7 +721,7 @@ end
 local function honorPlacement(window)
     local id, screen = window:id(), window:screen()
     local last = id and placed[id]
-    if paused or not screen or not last or not eligible(window) then return end
+    if paused or not screen or not last or not eligible(window) or onPausedDesktop(window) then return end
     local frame = window:frame()
     if not Layout.frameChanged(last.frame, frame) then return end
     snappedSides[id] = Layout.nativeSnap(frame, screen:frame(), 32, true)
@@ -674,6 +735,13 @@ end
 
 filter:subscribe(events.windowMoved, function(window)
     if paused or not eligible(window) then return end
+    if onPausedDesktop(window) then
+        -- A tile dragged onto a paused Desktop leaves a gap behind it to close.
+        if placed[window:id()] then
+            if hs.eventtap.checkMouseButtons().left then queuedReflow = true else schedule() end
+        end
+        return
+    end
     if hs.eventtap.checkMouseButtons().left then
         local id = window:id()
         if placed[id] and manuallyPlaced(window, window:screen()) then heldWindow = window end
@@ -754,6 +822,10 @@ local previewTap = hs.eventtap.new({mouseEvents.leftMouseDragged, mouseEvents.le
     local point = event:location()
     local window = hs.window.focusedWindow()
     local screen = window and window:screen()
+    if window and onPausedDesktop(window) then
+        hidePreview()
+        return false
+    end
     if window and eligible(window) and placed[window:id()] then
         heldWindow = window
         local last, frame = placed[window:id()].frame, window:frame()
@@ -800,6 +872,10 @@ end):start()
 
 local function toggleSplit()
     if paused then return end
+    if desktopPaused(currentScreen()) then
+        hs.alert.show("Tiling is paused on this Desktop")
+        return
+    end
     stacked = not stacked
     preferences.stacked = stacked
     hs.settings.set("teja.preferences", preferences)
@@ -813,6 +889,10 @@ local function swapFocused()
     local window = hs.window.focusedWindow()
     if paused then
         hs.alert.show("Tiling is paused")
+        return
+    end
+    if window and onPausedDesktop(window) then
+        hs.alert.show("Tiling is paused on this Desktop")
         return
     end
     if not window or not eligible(window) then
@@ -869,17 +949,14 @@ local function toggleFloat()
 end
 
 local function retile()
+    if desktopPaused(currentScreen()) then hs.alert.show("Tiling is paused on this Desktop") end
     for _, window in ipairs(filter:getWindows()) do
-        local id = window:id()
-        if eligible(window) and floated[id] ~= true then
-            floated[id], placed[id], snappedSides[id], minimumSizes[id] = nil, nil, nil, nil
-        end
+        if eligible(window) and not onPausedDesktop(window) then release(window:id()) end
     end
     previous = {}
     if not paused then reflow() end
 end
 
-local menu = hs.menubar.new()
 local function setPaused(value)
     if paused == value then return end
     paused = value
@@ -890,17 +967,51 @@ local function setPaused(value)
     else
         previewTap:start()
     end
-    if menu then menu:setTooltip(paused and "Teja (paused)" or "Teja") end
+    updateIndicator()
     if pending then pending:stop(); pending = nil end
-    hs.alert.show(paused and "Tiling paused" or "Tiling resumed")
+    hs.alert.show(paused and "Tiling paused on all Desktops" or "Tiling resumed on all Desktops")
     if not paused then
         previous = {}
         schedule()
     end
 end
 
-local function togglePause()
-    setPaused(not paused)
+local function setDesktopPaused(value, screen)
+    screen = screen or currentScreen()
+    local space = screen and hs.spaces.activeSpaceOnScreen(screen)
+    if not space then
+        hs.alert.show("Teja could not tell which Desktop this is")
+        return
+    end
+    if desktopPaused(screen) == value then return end
+    local displays = hs.spaces.data_managedDisplaySpaces and hs.spaces.data_managedDisplaySpaces()
+    pausedDesktops = Session.setPaused(pausedDesktops, displays, space, value)
+    hs.settings.set("teja.pausedDesktops", pausedDesktops)
+    heldWindow, settlingSnap = nil, nil
+    hidePreview()
+    for _, window in ipairs(filter:getWindows()) do
+        local id, other = window:id(), window:screen()
+        if id and other and other:id() == screen:id() then release(id) end
+    end
+    previous = {}
+    updateIndicator()
+    hs.alert.show(value and "Tiling paused on this Desktop" or "Tiling resumed on this Desktop", screen)
+    schedule()
+end
+
+-- Resuming a Desktop has to lift the pause on all Desktops too, or nothing would tile.
+local function resumeDesktop(screen)
+    setPaused(false)
+    setDesktopPaused(false, screen)
+end
+
+local function togglePause(screen)
+    screen = screen or currentScreen()
+    if paused or desktopPaused(screen) then
+        resumeDesktop(screen)
+    else
+        setDesktopPaused(true, screen)
+    end
 end
 
 local function directional(direction, swap)
@@ -908,7 +1019,7 @@ local function directional(direction, swap)
     local window = hs.window.focusedWindow()
     local screen = window and window:screen()
     if not screen or (swap and (not eligible(window) or protected(window:id())
-        or not tracked(window))) then return end
+        or not tracked(window) or onPausedDesktop(window))) then return end
     local origin, best, target = window:frame()
     for _, other in ipairs(filter:getWindows()) do
         local otherScreen = other:screen()
@@ -1090,7 +1201,7 @@ local actions = {
     {"cheatsheet", "Show shortcuts cheatsheet", "ctrl+alt+shift+k", function() if openCheatsheet then openCheatsheet() end end},
     {"swap", "Swap focused tile", "ctrl+alt+shift+s", swapFocused},
     {"float", "Float or tile focused window", "ctrl+alt+shift+f", toggleFloat},
-    {"pause", "Pause or resume", "ctrl+alt+shift+p", togglePause},
+    {"pause", "Pause or resume this Desktop", "ctrl+alt+shift+p", function() togglePause() end},
     {"retile", "Retile this Desktop", "ctrl+alt+shift+r", retile},
     {"split", "Toggle default split direction", "ctrl+alt+shift+d", toggleSplit},
     {"snap_left", "Snap window left half", "ctrl+alt+left", function() snapWindow("left") end},
@@ -1257,8 +1368,11 @@ end, folder:match("^(.*%.app/Contents/)Resources/teja/$") and folder .. "../../M
 applyAppearance()
 if hs.urlevent then
     local commandActions = {
-        pause_on = function() setPaused(true) end,
-        resume = function() setPaused(false) end,
+        pause_on = function() setDesktopPaused(true) end,
+        resume = function() resumeDesktop() end,
+        pause_all = function() setPaused(true) end,
+        resume_all = function() setPaused(false) end,
+        toggle_pause_all = function() setPaused(not paused) end,
         reload = function() if hs.reload then hs.timer.doAfter(0, hs.reload) end end,
     }
     for _, action in ipairs(actions) do commandActions[action[1]] = action[4] end
@@ -1287,22 +1401,27 @@ if menu then
 .4....3.E.....D.
 ................
 ]])
-    menu:setTooltip(paused and "Teja (paused)" or "Teja")
+    updateIndicator()
     menu:setMenu(function()
         local app = hs.application.frontmostApplication()
         local bundle = app and app:bundleID()
         local optedIn = appEnabled(bundle)
+        -- The menu belongs to the display it was opened on, which may not hold the focused window.
+        local here = (hs.mouse.getCurrentScreen and hs.mouse.getCurrentScreen()) or currentScreen()
+        local pausedHere = paused or desktopPaused(here)
         local items = {
             {title = "Float or tile focused window", fn = toggleFloat},
             {title = "Send window to new Desktop", fn = function() moveWindowToDesktop("new") end},
-            {title = "Retile this Desktop", fn = retile, disabled = paused},
-            {title = paused and "Resume tiling" or "Pause tiling", fn = togglePause},
+            {title = "Retile this Desktop", fn = retile, disabled = pausedHere},
+            {title = pausedHere and "Resume tiling on this Desktop" or "Pause tiling on this Desktop",
+                fn = function() togglePause(here) end},
             {title = "-"},
             {title = "Shortcuts cheatsheet", fn = openCheatsheet},
             {title = "Settings…", fn = openSettings},
         }
         local more = {
-            {title = "Swap focused tile", fn = swapFocused, disabled = paused},
+            {title = paused and "Resume all Desktops" or "Pause all Desktops", fn = function() setPaused(not paused) end},
+            {title = "Swap focused tile", fn = swapFocused, disabled = pausedHere},
             {title = "Quick settings", menu = settingsItems()},
             {title = "Diagnostics", menu = {
                 {title = "Show focused window status", fn = function()
