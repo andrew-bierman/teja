@@ -1365,27 +1365,62 @@ local tinycastExtras = {
     {id = "tinycast_sync", label = "Sync Tinycast commands"},
 }
 local tinycastApplyPreset
+local tinycastSyncInFlight = false
+local tinycastPendingSync = nil
+local function relaunchTinycast(attempts)
+    local app = hs.application and hs.application.applicationForBundleID and hs.application.applicationForBundleID("com.abueammar.tinycast")
+    if app and attempts > 0 then
+        hs.timer.doAfter(0.1, function() relaunchTinycast(attempts - 1) end)
+        return
+    end
+    if app then
+        hs.alert.show("Tinycast did not exit; restart it to see updated Teja commands")
+        return
+    end
+    local _, ok = hs.execute("/usr/bin/open -g -b com.abueammar.tinycast")
+    if not ok then
+        hs.alert.show("Failed to relaunch Tinycast")
+    end
+end
 local function tinycastSync(enable, empty)
     if not hs.task or not hs.fs then return end
+    if tinycastSyncInFlight then
+        tinycastPendingSync = {enable = enable, empty = empty}
+        return
+    end
     local home = os.getenv("HOME") or ""
     local dir = home .. "/Library/Application Support/Teja"
-    os.execute("mkdir -p '" .. dir:gsub("'", "'\\''") .. "'")
+    if not hs.fs.attributes(dir) then
+        os.execute("mkdir -p '" .. dir:gsub("'", "'\\''") .. "'")
+    end
     local desired = empty and {} or Tinycast.desiredCommands(actions, hs.settings.get("teja.shortcuts") or {}, tinycastExtras)
     local desiredPath = dir .. "/tinycast-desired.json"
     local fh = io.open(desiredPath, "w")
     if not fh then return end
-    fh:write(hs.json.encode(desired) .. "\n")
+    -- hs.json.encode({}) emits "{}", which sync.js rejects; write "[]" for empty lists.
+    fh:write((#desired == 0 and "[]" or hs.json.encode(desired)) .. "\n")
     fh:close()
     local domain = os.getenv("TEJA_TINYCAST_DOMAIN") or "com.abueammar.tinycast"
-    local wasRunning = hs.application and hs.application.applicationForBundleID and hs.application.applicationForBundleID("com.abueammar.tinycast") ~= nil
-    local task = hs.task.new("/usr/bin/osascript", function(_, output)
-        if wasRunning and output and output:find("changed", 1, true) then
+    local isRealDomain = domain == "com.abueammar.tinycast"
+    local wasRunning = isRealDomain and hs.application and hs.application.applicationForBundleID and hs.application.applicationForBundleID("com.abueammar.tinycast") ~= nil
+    tinycastSyncInFlight = true
+    local task = hs.task.new("/usr/bin/osascript", function(exitCode, output)
+        tinycastSyncInFlight = false
+        local status = (output or ""):match("^%s*(.-)%s*$")
+        if exitCode == 0 and wasRunning and status == "changed" then
             local app = hs.application.applicationForBundleID("com.abueammar.tinycast")
             if app then app:kill() end
-            hs.timer.doAfter(0.3, function() hs.execute("/usr/bin/open -g -b com.abueammar.tinycast") end)
+            hs.timer.doAfter(0.1, function() relaunchTinycast(30) end)
+        end
+        if tinycastPendingSync then
+            local nextSync = tinycastPendingSync
+            tinycastPendingSync = nil
+            tinycastSync(nextSync.enable, nextSync.empty)
         end
     end, {"-l", "JavaScript", folder .. "integrations/tinycast/sync.js", desiredPath, domain, dir, enable and "1" or "0"})
-    if task then task:start() end
+    if not task or not task:start() then
+        tinycastSyncInFlight = false
+    end
 end
 local function tinycastEnabled() return hs.settings.get("teja.tinycast") == true end
 local function tinycastOn()
@@ -1401,7 +1436,7 @@ local function tinycastOff()
     tinycastSync(false, true)
 end
 local function tinycastResync()
-    if tinycastEnabled() then tinycastSync(true) end
+    if tinycastEnabled() then tinycastSync(false) end
 end
 openSettings, settingsItems, openCheatsheet, tinycastApplyPreset = dofile(folder .. "settings.lua")(actions, preferences, function()
     local reloadNeeded = tileAllApps ~= preferences.tileAllApps
@@ -1419,7 +1454,7 @@ openSettings, settingsItems, openCheatsheet, tinycastApplyPreset = dofile(folder
     if reloadNeeded and hs.reload then hs.timer.doAfter(0, hs.reload) end
 end, folder:match("^(.*%.app/Contents/)Resources/teja/$") and folder .. "../../MacOS/TejaSettings"
     or folder .. ".build/Teja Settings.app/Contents/MacOS/TejaSettings", settingsRules, updateRules, defaultPreferences, tinycastResync)
-if tinycastEnabled() then tinycastSync(true) end
+if tinycastEnabled() then tinycastSync(false) end
 applyAppearance()
 if hs.urlevent then
     local commandActions = {

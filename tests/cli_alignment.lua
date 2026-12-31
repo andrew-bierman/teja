@@ -501,7 +501,13 @@ assert(syncSrc:find("customCommands", 1, true), "sync.js must read customCommand
 assert(syncSrc:find("customCommandsEnabled", 1, true), "sync.js must set customCommandsEnabled")
 assert(syncSrc:find("TEJA_TINYCAST_DOMAIN", 1, true), "sync.js domain must be overridable")
 assert(syncSrc:find("00000000%-0000%-4000%-8000%-", 1, true) or syncSrc:find("00000000-0000-4000-8000-", 1, true), "sync.js must recognise managed UUID prefix")
-assert(syncSrc:find("integrations/tinycast", 1, true), "sync.js must drop old Raycast imports")
+assert(syncSrc:find("integrations\\/tinycast", 1, true) or syncSrc:find("integrations/tinycast", 1, true), "sync.js must drop old Raycast imports")
+assert(syncSrc:find("OLD_IMPORT_RE", 1, true), "sync.js must match old Raycast imports strictly")
+assert(syncSrc:find("isKindOfClass", 1, true), "sync.js must reject non-Data customCommands")
+assert(syncSrc:find("fileHandleWithStandardOutput", 1, true), "sync.js must write status to stdout")
+assert(syncSrc:find("canonicalStringify", 1, true), "sync.js must compare entries canonically")
+assert(runtimeSrc:find('status == "changed"', 1, true), "runtime.lua must match exact 'changed' status")
+assert(runtimeSrc:find('#desired == 0 and "[]"', 1, true), "runtime.lua must encode empty desired list as JSON array")
 
 -- ============================================================================
 -- 5. Parse and validate README.md (Default Shortcuts table & CLI/Tinycast section)
