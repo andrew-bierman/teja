@@ -26,7 +26,7 @@ cp Settings-Info.plist "$app/Contents/Info.plist"
 version="$(tr -d '[:space:]' < VERSION)"
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $version" -c "Set :CFBundleVersion $version" "$app/Contents/Info.plist"
 sh build-icon.sh --icns "$resources/AppIcon.icns"
-cp -R init.lua runtime.lua layout.lua rules.lua session.lua settings.lua update.lua VERSION bin integrations "$resources/teja/"
+cp -R init.lua runtime.lua layout.lua rules.lua session.lua settings.lua tinycast.lua update.lua VERSION bin integrations "$resources/teja/"
 
 # The app is not sandboxed, so Sparkle's XPC services are not needed.
 framework="$app/Contents/Frameworks/Sparkle.framework"
